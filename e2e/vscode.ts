@@ -113,15 +113,17 @@ export class VSCode {
 
   /** ファイルを開き、そのエディタの準備ができるまで待つ。text はその文書だけにある文字。 */
   async open(name: string, text: string): Promise<Editor> {
-    const label = name.split("/").at(-1);
-    const box = await until(`一覧に ${name} がある`, () => this.eval(`(() => { const b = [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].find((e) => e.textContent.trim().startsWith(${JSON.stringify(label)}))?.getBoundingClientRect(); return b && { x: b.x + 80, y: b.y + b.height / 2 } })()`));
-    await this.click(box.x, box.y);
-    // まっさらな環境の初回は、拡張が読み込まれる前にソースとして開くことがある。
-    const shows = (label: string) => this.eval(`[...document.querySelectorAll(".editor-actions .action-label")].some((e) => e.getAttribute("aria-label")?.includes(${JSON.stringify(label)}))`);
-    await until("エディタで開く", async () => {
-      if (await shows("ソースを表示")) return true;
-      if (await shows("エディタで表示")) await this.action("エディタで表示");
-      await sleep(300);
+    const label = JSON.stringify(name.split("/").at(-1));
+    const shows = (action: string) => this.eval(`[...document.querySelectorAll(".editor-actions .action-label")].some((e) => e.getAttribute("aria-label")?.includes(${JSON.stringify(action)}))`);
+    await until(`${name} をエディタで開く`, async () => {
+      if (!(await this.eval(`document.querySelector(".tab.active")?.textContent.includes(${label})`))) {
+        // ファイルが増えると一覧の行がずれ、隣のファイルを押すことがある。目的のファイルが開くまで繰り返す。
+        const box = await this.eval(`(() => { const b = [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].find((e) => e.textContent.trim().startsWith(${label}))?.getBoundingClientRect(); return b && { x: b.x + 80, y: b.y + b.height / 2 } })()`);
+        if (box) await this.click(box.x, box.y);
+      } else if (await shows("ソースを表示")) return true;
+      // まっさらな環境の初回は、拡張が読み込まれる前にソースとして開くことがある。
+      else if (await shows("エディタで表示")) await this.action("エディタで表示");
+      await sleep(400);
       return false;
     }, 30_000);
     return this.editor(text);
