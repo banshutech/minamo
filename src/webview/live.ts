@@ -1,6 +1,6 @@
 // 記号を隠して仕上がりに近い見た目にする。カーソルのある所だけ、元のMarkdownを見せる。
 import { syntaxTree } from "@codemirror/language";
-import type { Extension, Range } from "@codemirror/state";
+import { type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { structure } from "./tables";
 
@@ -33,18 +33,27 @@ class Checkbox extends WidgetType {
 }
 
 class Picture extends WidgetType {
-  constructor(readonly src: string, readonly alt: string) { super(); }
-  eq(o: Picture) { return o.src === this.src && o.alt === this.alt; }
+  constructor(readonly src: string, readonly alt: string, readonly version: number) { super(); }
+  eq(o: Picture) { return o.src === this.src && o.alt === this.alt && o.version === this.version; }
   toDOM(view: EditorView) {
     const img = document.createElement("img");
     img.alt = this.alt;
-    img.title = this.alt;
+    img.title = `${this.alt || this.src}（Ctrl+クリックで開く）`;
+    img.dataset.href = this.src;
     img.addEventListener("load", () => view.requestMeasure());
-    img.src = this.src;
+    // 同じURLのままだと、直す前の画像が表示され続ける。
+    img.src = this.version && !/^(https?|data):/i.test(this.src) ? `${this.src}?${this.version}` : this.src;
     return img;
   }
   ignoreEvent() { return false; }
 }
+
+/** 画像のファイルが変わったので、読み直す。 */
+export const reloadImages = StateEffect.define();
+const imageVersion = StateField.define<number>({
+  create: () => 0,
+  update: (v, tr) => (tr.effects.some((e) => e.is(reloadImages)) ? v + 1 : v),
+});
 
 const hide = Decoration.replace({});
 const lineClass = (name: string) => Decoration.line({ class: name });
@@ -87,7 +96,7 @@ function build(view: EditorView): DecorationSet {
           if (url && !touches(node.from, node.to)) {
             const src = doc.sliceString(url.from, url.to).replace(/^<|>$/g, "");
             const alt = /^!\[([^\]]*)/.exec(doc.sliceString(node.from, node.to))?.[1] ?? "";
-            out.push(Decoration.replace({ widget: new Picture(src, alt) }).range(node.from, node.to));
+            out.push(Decoration.replace({ widget: new Picture(src, alt, state.field(imageVersion)) }).range(node.from, node.to));
           }
           return false;
         } else if (name === "Link") {
@@ -143,15 +152,17 @@ function build(view: EditorView): DecorationSet {
   return Decoration.set(out, true);
 }
 
-export const live: Extension = ViewPlugin.fromClass(
+const decorate = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
     constructor(view: EditorView) {
       this.decorations = build(view);
     }
     update(u: ViewUpdate) {
-      if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = build(u.view);
+      if (u.startState.field(imageVersion) !== u.state.field(imageVersion) || u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = build(u.view);
     }
   },
   { decorations: (v) => v.decorations },
 );
+
+export const live: Extension = [imageVersion, decorate];

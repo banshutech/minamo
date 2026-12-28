@@ -1,0 +1,87 @@
+// リンクの行き先を調べ、開く。
+import { posix } from "node:path";
+import * as vscode from "vscode";
+import { findAnchor } from "./anchor";
+import { linksIn, scan } from "./document";
+
+interface Target {
+  uri: vscode.Uri;
+  /** # より後ろ。 */
+  fragment: string;
+}
+
+/** 文書から見たリンクの行き先。外部のURLなら undefined。 */
+function resolve(from: vscode.Uri, href: string): Target | undefined {
+  if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) return undefined;
+  const [path, fragment = ""] = href.split("#").map(decode);
+  const root = vscode.workspace.getWorkspaceFolder(from)?.uri;
+  if (!path) return { uri: from, fragment };
+  return { uri: path.startsWith("/") && root ? vscode.Uri.joinPath(root, path) : vscode.Uri.joinPath(from, "..", path), fragment };
+}
+
+function decode(s: string) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+export const isMarkdown = (uri: vscode.Uri) => /\.(md|markdown)$/i.test(uri.path);
+
+const lf = (s: string) => s.replace(/\r\n/g, "\n");
+const exists = (uri: vscode.Uri) => vscode.workspace.fs.stat(uri).then((s) => s, () => undefined);
+
+/** 行き先のファイルや見出しがないリンク。 */
+export async function missingLinks(from: vscode.Uri, text: string): Promise<string[]> {
+  const texts = new Map([[from.toString(), Promise.resolve(text)]]);
+  const read = (uri: vscode.Uri) => {
+    const key = uri.toString();
+    const known = texts.get(key) ?? Promise.resolve(vscode.workspace.fs.readFile(uri)).then((b) => lf(new TextDecoder().decode(b)));
+    texts.set(key, known);
+    return known;
+  };
+  const isMissing = async (href: string) => {
+    const target = resolve(from, href);
+    if (!target) return false;
+    if (!(await exists(target.uri))) return true;
+    if (!target.fragment || !isMarkdown(target.uri)) return false;
+    const content = await read(target.uri);
+    return findAnchor(content, scan(content).headings, target.fragment) === undefined;
+  };
+  const links = [...linksIn(text)];
+  const missing = await Promise.all(links.map(isMissing));
+  return links.filter((_, i) => missing[i]);
+}
+
+/** リンクを開く。Markdownの見出しへのリンクは、jump に移動を任せる。 */
+export async function openLink(from: vscode.Uri, href: string, jump: (target: vscode.Uri, anchor: string) => void) {
+  const target = resolve(from, href);
+  if (!target) {
+    await vscode.env.openExternal(vscode.Uri.parse(href));
+    return;
+  }
+  const { uri, fragment } = target;
+  const stat = await exists(uri);
+  if (!stat) void vscode.window.showWarningMessage(`リンク先が見つかりません: ${href}`);
+  else if (stat.type & vscode.FileType.Directory) await vscode.commands.executeCommand("revealInExplorer", uri);
+  else if (fragment && isMarkdown(uri)) {
+    jump(uri, fragment);
+    await vscode.commands.executeCommand("vscode.open", uri);
+  } else await vscode.commands.executeCommand("vscode.open", fragment ? uri.with({ fragment }) : uri);
+}
+
+/** ワークスペースのファイル。文書から見た相対パスを、近い順に並べる。 */
+export async function listFiles(from: vscode.Uri): Promise<string[]> {
+  const root = vscode.workspace.getWorkspaceFolder(from);
+  if (!root) return [];
+  const found = await vscode.workspace.findFiles(new vscode.RelativePattern(root, "**/*"), "**/{node_modules,target,dist,.git}/**", 5000);
+  // 同じ場所でも、ドライブ文字の大文字と小文字が違うことがある。
+  const pathOf = (u: vscode.Uri) => u.path.replace(/^\/[A-Z]:/, (d) => d.toLowerCase());
+  const self = pathOf(from);
+  return found
+    .map(pathOf)
+    .filter((p) => p !== self)
+    .map((p) => posix.relative(posix.dirname(self), p))
+    .sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b));
+}

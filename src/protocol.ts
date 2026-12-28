@@ -1,11 +1,14 @@
 import type { WireEdit } from "./webview/sync";
 
 export type FromHost =
-  | { type: "open"; text: string; generation: number; line?: number; outline: boolean }
+  | { type: "open"; text: string; generation: number; line?: number; anchor?: string; outline: boolean }
   | { type: "external"; text: string; generation: number }
   | { type: "ack"; generation: number }
   | { type: "image"; markdown: string }
-  | { type: "files"; files: string[] };
+  | { type: "files"; files: string[] }
+  | { type: "jump"; id: string }
+  | { type: "missingLinks"; links: string[] }
+  | { type: "imagesChanged" };
 
 export type ToHost =
   | { type: "ready" }

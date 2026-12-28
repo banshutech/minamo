@@ -49,6 +49,8 @@ const changed = (before: string, after: string) => {
 };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+const svg = (width: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20"><rect width="100%" height="100%" fill="green"/></svg>`;
+
 export interface Scenario {
   files: Record<string, string>;
   args?: (dir: string) => string[];
@@ -216,6 +218,45 @@ export const scenarios: Record<string, Scenario> = {
       await code.key("Tab");
       await code.type("n");
       await code.saved("CRLFのまま変わる", "crlf.md", (s) => s === "# crlf\r\n\r\n| a | b |\r\n| --- | --- |\r\n| 1 | 20 |\r\n| n |  |\r\n");
+    },
+  },
+  リンクと図: {
+    files: {
+      "index.md": "# 目次\n\n- [奥の見出し](docs/far.md#奥の見出し)\n- [ない](docs/none.md)\n- [ない見出し](docs/far.md#どこ)\n- [外](https://example.com)\n\n| 表 |\n| --- |\n| [表の中のない](none2.md) |\n\n![図](fig.svg)\n\n終わり\n",
+      "docs/far.md": `# 遠い文書\n\n${"段落。\n\n".repeat(150)}## 奥の見出し\n\n${"続き。\n\n".repeat(80)}`,
+      "fig.svg": svg(40),
+    },
+    async run(code, step) {
+      const e = await code.open("index.md", "目次");
+      await e.click(`line("終わり")`);
+      const wavy = (find: string) => `w.getComputedStyle(${find}).textDecorationStyle === "wavy"`;
+      const link = (text: string) => `has("a[href], [data-href]").find((l) => l.textContent === "${text}")`;
+      step("行き先のないリンクに印が付く");
+      for (const text of ["ない", "ない見出し", "表の中のない"]) await e.until(`${text} に波線`, wavy(link(text)));
+      for (const text of ["奥の見出し", "外"]) if (await e.eval(`return ${wavy(link(text))}`)) throw new Error(`${text} に波線が付いた`);
+      step("図を直すと、表示も変わる");
+      const width = (n: number) => `has(".cm-content img").some((i) => i.naturalWidth === ${n})`;
+      await e.until("図が出る", width(40));
+      await until("新しい図になる", async () => {
+        await code.write("fig.svg", svg(90));
+        await sleep(500);
+        return e.eval(`return ${width(90)}`);
+      });
+      step("別の文書の見出しへ飛ぶ");
+      const at = `Math.abs(line("奥の見出し")?.getBoundingClientRect().top - d.querySelector("#root").getBoundingClientRect().top) < 60`;
+      await e.click(link("奥の見出し"), CTRL);
+      const far = await code.editor("奥の見出し");
+      await far.until("見出しが一番上に来る", at);
+      step("すでに開いている文書でも飛ぶ");
+      await far.eval(`d.querySelector(".cm-scroller").scrollTop = 0`);
+      await sleep(300);
+      const again = await code.open("index.md", "目次");
+      await again.click(link("奥の見出し"), CTRL);
+      await (await code.editor("続き。")).until("見出しが一番上に来る", at);
+      step("図をCtrl+クリックで開く");
+      const last = await code.open("index.md", "目次");
+      await last.click(`has(".cm-content img").find((i) => i.naturalWidth > 0)`, CTRL);
+      await until("図のタブが開く", () => code.eval(`[...document.querySelectorAll(".tab.active")].some((t) => t.textContent.includes("fig.svg"))`));
     },
   },
   差分: {

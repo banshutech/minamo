@@ -1,6 +1,6 @@
 // 文書の中から、表と見出しを探す。
 import type { Tree } from "@lezer/common";
-import { isMark, parse, renderCell } from "./markdown";
+import { isMark, parse, renderCell, urlOf } from "./markdown";
 import { encodeCell, newPipe, parsePipe } from "./pipe";
 import { newTable, parseTable, type Table, TableError } from "./table";
 
@@ -85,6 +85,24 @@ function scanHtml(text: string, from: number, to: number, out: HtmlTable[]): num
   }
   return done;
 }
+
+/** 文書の中のリンクと画像の行き先。 */
+export function linksIn(text: string): Set<string> {
+  const out = new Set<string>();
+  parse(text).iterate({
+    enter(node) {
+      if (node.name === "Link" || node.name === "Image") {
+        const url = urlOf(text, node.node);
+        if (url) out.add(url);
+      } else if (node.name === "HTMLBlock" || node.name === "HTMLTag") {
+        for (const m of text.slice(node.from, node.to).matchAll(/<(?:a|img)\b[^>]*?\s(?:href|src)=(?:"([^"]+)"|'([^']+)')/gi)) out.add(unescapeHtml(m[1] ?? m[2]));
+      }
+    },
+  });
+  return out;
+}
+
+const unescapeHtml = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
 const newline = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
 

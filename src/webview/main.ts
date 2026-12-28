@@ -12,7 +12,7 @@ import { notice, notify } from "./dialogs";
 import { files, post, receiveFiles } from "./host";
 import { addImage } from "./images";
 import { linkCompletion } from "./links";
-import { live } from "./live";
+import { live, reloadImages } from "./live";
 import { outline } from "./outline";
 import { Sync } from "./sync";
 import { structure, tables } from "./tables";
@@ -38,6 +38,13 @@ function setOutline(open: boolean) {
   nav.hidden = !open;
   showOutline(open);
 }
+/** 行き先のないリンクの見た目。要素は書き換えない。HTML表のセルは、書き換えると文書に保存されてしまうため。 */
+const missing = document.createElement("style");
+function markMissing(links: string[]) {
+  const quoted = links.map((l) => `"${l.replace(/[\\"]/g, "\\$&").replace(/\n/g, " ")}"`);
+  missing.textContent = quoted.length ? `${quoted.flatMap((q) => [`a[href=${q}]`, `[data-href=${q}]`]).join(", ")} { text-decoration: underline wavy var(--vscode-editorWarning-foreground); }` : "";
+}
+document.head.append(missing);
 document.body.append(bar, notice, main);
 
 /** 外部から届いた変更。送り返さない。 */
@@ -89,7 +96,9 @@ function open(m: FromHost & { type: "open" }) {
   view = new EditorView({ parent: root, state });
   view.scrollDOM.addEventListener("scroll", reportLine, { passive: true });
   view.focus();
-  if (m.line) settleAt(view, state.doc.line(Math.min(m.line + 1, state.doc.lines)).from);
+  const anchor = m.anchor === undefined ? undefined : findAnchor(m.text, state.field(structure).headings, m.anchor);
+  if (anchor !== undefined) settleAt(view, anchor);
+  else if (m.line) settleAt(view, state.doc.line(Math.min(m.line + 1, state.doc.lines)).from);
 }
 
 const toTop = (pos: number) => EditorView.scrollIntoView(pos, { y: "start" });
@@ -141,6 +150,12 @@ window.addEventListener("message", ({ data: m }: MessageEvent<FromHost>) => {
       return view?.dispatch(view.state.replaceSelection(m.markdown), { userEvent: "input.paste" });
     case "files":
       return receiveFiles(m.files);
+    case "jump":
+      return jump(m.id);
+    case "missingLinks":
+      return markMissing(m.links);
+    case "imagesChanged":
+      return view?.dispatch({ effects: reloadImages.of(null) });
   }
 });
 
@@ -162,13 +177,22 @@ document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented) e.stopPropagation();
 });
 
-// リンクはCtrl+クリックで開く。ただのクリックは、編集のためのもの。
+// リンクと図はCtrl+クリックで開く。ただのクリックは、編集のためのもの。
+const linkAt = (e: MouseEvent) => (e.target instanceof Element ? e.target.closest<HTMLElement>("a[href], [data-href], td img, th img") : null);
+
+window.addEventListener("mousedown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || !linkAt(e)) return;
+  // カーソルを置かせない。置くと、図が記号の表示に変わって、クリックが届かなくなる。
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+
 window.addEventListener("click", (e) => {
-  const link = e.target instanceof Element ? e.target.closest<HTMLElement>("a[href], [data-href]") : null;
+  const link = linkAt(e);
   if (!link) return;
   e.preventDefault();
   e.stopImmediatePropagation();
-  const href = link.dataset.href ?? link.getAttribute("href");
+  const href = link.dataset.href ?? link.getAttribute("href") ?? link.getAttribute("src");
   if (!(e.ctrlKey || e.metaKey) || !href) return;
   if (href.startsWith("#")) jump(decodeURIComponent(href.slice(1)));
   else post({ type: "link", href });

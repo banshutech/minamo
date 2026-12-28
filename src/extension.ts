@@ -1,5 +1,5 @@
-import { posix } from "node:path";
 import * as vscode from "vscode";
+import { listFiles, missingLinks, openLink } from "./links";
 import type { FromHost, ToHost } from "./protocol";
 import { minimalReplace } from "./table";
 import { applyWire } from "./webview/sync";
@@ -9,10 +9,19 @@ const RENDERED_DIFF = "vscode.markdown.preview.editor";
 
 /** エディタとソースを切り替えたときに、読んでいた場所を引き継ぐ。 */
 const topLines = new Map<string, number>();
+/** 開いているエディタへの送信口。 */
+const editors = new Map<string, (m: FromHost) => void>();
+/** これから開く文書の、移動先の見出し。 */
+let pendingJump: { key: string; id: string } | undefined;
 
 export function activate(context: vscode.ExtensionContext) {
   const reopen = (id: string) => vscode.commands.executeCommand("reopenActiveEditorWith", id);
+  const images = vscode.workspace.createFileSystemWatcher("**/*.{png,jpg,jpeg,gif,svg,webp,avif}", true, false, true);
   context.subscriptions.push(
+    images,
+    images.onDidChange(() => {
+      for (const post of editors.values()) post({ type: "imagesChanged" });
+    }),
     vscode.window.registerCustomEditorProvider(EDITOR, new Provider(context.extensionUri, context.globalState), { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.commands.registerCommand("mdEditor.showSource", async () => {
       const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
@@ -53,71 +62,48 @@ class Provider implements vscode.CustomTextEditorProvider {
     web.options = { enableScripts: true, localResourceRoots: [dist, folder, ...(vscode.workspace.workspaceFolders ?? []).map((f) => f.uri)] };
     web.html = page(web, dist, folder);
 
-    let known = lf(doc.getText());
-    let generation = 0;
-    let applying = false;
-    let queue: Promise<unknown> = Promise.resolve();
     const post = (m: FromHost) => void web.postMessage(m);
-    const pullExternal = () => {
-      const text = lf(doc.getText());
-      if (text === known) return;
-      known = text;
-      post({ type: "external", text, generation: ++generation });
+    const document = new SharedDocument(doc, post);
+    let checking: ReturnType<typeof setTimeout> | undefined;
+    const checkLinks = (delay: number) => {
+      clearTimeout(checking);
+      checking = setTimeout(async () => post({ type: "missingLinks", links: await missingLinks(doc.uri, lf(doc.getText())) }), delay);
     };
 
     const handle = async (m: ToHost) => {
       switch (m.type) {
-        case "ready":
-          known = lf(doc.getText());
-          return post({ type: "open", text: known, generation, line: topLines.get(key), outline: this.settings.get("outline", true) });
-        case "outline":
-          await this.settings.update("outline", m.open);
-          return;
-        case "files":
-          return post({ type: "files", files: await listFiles(doc.uri) });
-        case "line":
-          topLines.set(key, m.line);
-          return;
+        case "ready": {
+          const anchor = pendingJump?.key === key ? pendingJump.id : undefined;
+          pendingJump = undefined;
+          post({ type: "open", ...document.reset(), line: topLines.get(key), anchor, outline: this.settings.get("outline", true) });
+          return checkLinks(0);
+        }
+        case "edit":
+          return document.edit(m);
         case "save":
           await doc.save();
           return;
+        case "line":
+          topLines.set(key, m.line);
+          return;
+        case "outline":
+          return this.settings.update("outline", m.open);
+        case "files":
+          return post({ type: "files", files: await listFiles(doc.uri) });
         case "link":
-          return openLink(doc.uri, m.href);
-        case "image": {
-          const target = vscode.Uri.joinPath(folder, m.folder, m.name);
-          await vscode.workspace.fs.writeFile(target, Buffer.from(m.base64, "base64"));
+          return openLink(doc.uri, m.href, (target, id) => {
+            const opened = editors.get(target.toString());
+            if (opened) opened({ type: "jump", id });
+            else pendingJump = { key: target.toString(), id };
+          });
+        case "image":
+          await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(folder, m.folder, m.name), Buffer.from(m.base64, "base64"));
           return post({ type: "image", markdown: `![](${m.folder}${m.name})` });
-        }
-        case "edit": {
-          pullExternal();
-          // 外部の変更より前の内容への編集は捨てる。画面側が、取り込んだあとに送り直す。
-          if (m.generation !== generation) return;
-          const next = applyWire(known, m.changes);
-          const change = minimalReplace(known, next);
-          if (change) {
-            const edit = new vscode.WorkspaceEdit();
-            edit.replace(doc.uri, new vscode.Range(position(known, change.start), position(known, change.end)), change.text);
-            applying = true;
-            try {
-              if (!(await vscode.workspace.applyEdit(edit))) {
-                void vscode.window.showErrorMessage("このファイルには書き込めません。");
-                known = next;
-                return pullExternalAfterAck();
-              }
-            } finally {
-              applying = false;
-            }
-            known = next;
-          }
-          return pullExternalAfterAck();
-        }
       }
     };
-    const pullExternalAfterAck = () => {
-      post({ type: "ack", generation });
-      pullExternal();
-    };
 
+    editors.set(key, post);
+    let queue: Promise<unknown> = Promise.resolve();
     const subscriptions = [
       web.onDidReceiveMessage((m: ToHost) => {
         queue = queue.then(() => handle(m)).catch((e: unknown) => {
@@ -126,54 +112,70 @@ class Provider implements vscode.CustomTextEditorProvider {
         });
       }),
       vscode.workspace.onDidChangeTextDocument((e) => {
-        if (e.document === doc && !applying) pullExternal();
+        if (e.document !== doc || e.contentChanges.length === 0) return;
+        document.changed();
+        checkLinks(800);
       }),
+      // ほかの文書を直して戻ってきたとき。
+      panel.onDidChangeViewState(() => panel.active && checkLinks(0)),
     ];
     panel.onDidDispose(() => {
+      clearTimeout(checking);
+      if (editors.get(key) === post) editors.delete(key);
       for (const s of subscriptions) s.dispose();
     });
   }
 }
 
+/** VS Codeの文書と、画面の編集をつなぐ。画面側の相手は webview/sync.ts。改行は \n に揃えて扱う。 */
+class SharedDocument {
+  /** 画面と一致している内容。 */
+  private known = "";
+  /** 外部で変更された回数。 */
+  private generation = 0;
+  private applying = false;
+
+  constructor(private readonly doc: vscode.TextDocument, private readonly post: (m: FromHost) => void) {}
+
+  reset() {
+    this.known = lf(this.doc.getText());
+    return { text: this.known, generation: this.generation };
+  }
+
+  changed() {
+    if (this.applying) return;
+    const text = lf(this.doc.getText());
+    if (text === this.known) return;
+    this.known = text;
+    this.post({ type: "external", text, generation: ++this.generation });
+  }
+
+  async edit(m: ToHost & { type: "edit" }) {
+    this.changed();
+    // 外部の変更より前の内容への編集は捨てる。画面側が、取り込んだあとに送り直す。
+    if (m.generation !== this.generation) return;
+    const next = applyWire(this.known, m.changes);
+    const change = minimalReplace(this.known, next);
+    if (change) {
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(this.doc.uri, new vscode.Range(position(this.known, change.start), position(this.known, change.end)), change.text);
+      this.applying = true;
+      try {
+        if (!(await vscode.workspace.applyEdit(edit))) void vscode.window.showErrorMessage("このファイルには書き込めません。");
+      } finally {
+        this.applying = false;
+      }
+      this.known = next;
+    }
+    this.post({ type: "ack", generation: this.generation });
+    // 書き込めなかったときや、保存時の整形などで内容が違うときは、実際の内容を画面に戻す。
+    this.changed();
+  }
+}
+
 function position(text: string, offset: number): vscode.Position {
-  let line = 0;
-  let start = 0;
-  for (let i = text.indexOf("\n"); i >= 0 && i < offset; i = text.indexOf("\n", i + 1)) {
-    line++;
-    start = i + 1;
-  }
-  return new vscode.Position(line, offset - start);
-}
-
-/** 文書から見た相対パス。近いファイルから順に並べる。 */
-async function listFiles(from: vscode.Uri): Promise<string[]> {
-  const root = vscode.workspace.getWorkspaceFolder(from);
-  if (!root) return [];
-  const found = await vscode.workspace.findFiles(new vscode.RelativePattern(root, "**/*"), "**/{node_modules,target,dist,.git}/**", 5000);
-  // 同じ場所でも、ドライブ文字の大文字と小文字が違うことがある。
-  const pathOf = (u: vscode.Uri) => u.path.replace(/^\/[A-Z]:/, (d) => d.toLowerCase());
-  const self = pathOf(from);
-  return found
-    .map(pathOf)
-    .filter((p) => p !== self)
-    .map((p) => posix.relative(posix.dirname(self), p))
-    .sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b));
-}
-
-async function openLink(from: vscode.Uri, href: string) {
-  if (/^(https?|mailto):/i.test(href)) {
-    await vscode.env.openExternal(vscode.Uri.parse(href));
-    return;
-  }
-  const path = decodeURIComponent(href.split("#")[0]);
-  const folder = vscode.workspace.getWorkspaceFolder(from)?.uri;
-  const target = path.startsWith("/") && folder ? vscode.Uri.joinPath(folder, path) : vscode.Uri.joinPath(from, "..", path);
-  try {
-    const { type } = await vscode.workspace.fs.stat(target);
-    await vscode.commands.executeCommand(type & vscode.FileType.Directory ? "revealInExplorer" : "vscode.open", target);
-  } catch {
-    void vscode.window.showWarningMessage(`リンク先が見つかりません: ${path}`);
-  }
+  const before = text.slice(0, offset);
+  return new vscode.Position(before.split("\n").length - 1, offset - (before.lastIndexOf("\n") + 1));
 }
 
 function page(web: vscode.Webview, dist: vscode.Uri, folder: vscode.Uri): string {
