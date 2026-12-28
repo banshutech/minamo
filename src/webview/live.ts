@@ -1,0 +1,157 @@
+// 記号を隠して仕上がりに近い見た目にする。カーソルのある所だけ、元のMarkdownを見せる。
+import { syntaxTree } from "@codemirror/language";
+import type { Extension, Range } from "@codemirror/state";
+import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
+import { tablesField } from "./tables";
+
+class Bullet extends WidgetType {
+  eq() { return true; }
+  toDOM() {
+    const el = document.createElement("span");
+    el.className = "bullet";
+    el.textContent = "•";
+    return el;
+  }
+}
+
+class Checkbox extends WidgetType {
+  constructor(readonly on: boolean) { super(); }
+  eq(o: Checkbox) { return o.on === this.on; }
+  toDOM(view: EditorView) {
+    const el = document.createElement("input");
+    el.type = "checkbox";
+    el.checked = this.on;
+    el.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      const from = view.posAtDOM(el);
+      view.dispatch({ changes: { from, to: from + 3, insert: this.on ? "[ ]" : "[x]" }, userEvent: "input" });
+    });
+    el.addEventListener("click", (e) => e.preventDefault());
+    return el;
+  }
+  ignoreEvent() { return true; }
+}
+
+class Picture extends WidgetType {
+  constructor(readonly src: string, readonly alt: string) { super(); }
+  eq(o: Picture) { return o.src === this.src && o.alt === this.alt; }
+  toDOM(view: EditorView) {
+    const img = document.createElement("img");
+    img.alt = this.alt;
+    img.title = this.alt;
+    img.addEventListener("load", () => view.requestMeasure());
+    img.src = this.src;
+    return img;
+  }
+  ignoreEvent() { return false; }
+}
+
+const hide = Decoration.replace({});
+const lineClass = (name: string) => Decoration.line({ class: name });
+const mark = (name: string, attributes?: Record<string, string>) => Decoration.mark({ class: name, attributes });
+
+function build(view: EditorView): DecorationSet {
+  const { state } = view;
+  const { doc, selection } = state;
+  const out: Range<Decoration>[] = [];
+  const focused = view.hasFocus;
+  const touches = (from: number, to: number) => focused && selection.ranges.some((r) => r.from <= to && r.to >= from);
+  const touchesLine = (pos: number) => {
+    const l = doc.lineAt(pos);
+    return touches(l.from, l.to);
+  };
+  const { tables } = state.field(tablesField);
+  const inTable = (from: number, to: number) => tables.some((t) => from >= t.from && to <= t.to);
+
+  for (const { from, to } of view.visibleRanges) {
+    syntaxTree(state).iterate({
+      from, to,
+      enter: (node) => {
+        if (node.name !== "Document" && inTable(node.from, node.to)) return false;
+        const { name } = node;
+        const parent = node.node.parent;
+        if (/^(ATX|Setext)Heading/.test(name)) {
+          for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) out.push(lineClass(`h h${name.slice(-1)}`).range(doc.lineAt(p).from));
+        } else if (name === "HeaderMark") {
+          if (touchesLine(node.from)) return;
+          if (parent?.name.startsWith("ATX") && node.from === parent.from) out.push(hide.range(node.from, Math.min(node.to + 1, parent.to)));
+          else out.push(hide.range(node.from, node.to));
+        } else if (name === "EmphasisMark" || name === "StrikethroughMark" || (name === "CodeMark" && parent?.name === "InlineCode")) {
+          if (parent && !touches(parent.from, parent.to)) out.push(hide.range(node.from, node.to));
+        } else if (name === "StrongEmphasis") out.push(mark("strong").range(node.from, node.to));
+        else if (name === "Emphasis") out.push(mark("em").range(node.from, node.to));
+        else if (name === "Strikethrough") out.push(mark("del").range(node.from, node.to));
+        else if (name === "InlineCode") out.push(mark("code").range(node.from, node.to));
+        else if (name === "Image") {
+          const url = node.node.getChild("URL");
+          if (url && !touches(node.from, node.to)) {
+            const src = doc.sliceString(url.from, url.to).replace(/^<|>$/g, "");
+            const alt = /^!\[([^\]]*)/.exec(doc.sliceString(node.from, node.to))?.[1] ?? "";
+            out.push(Decoration.replace({ widget: new Picture(src, alt) }).range(node.from, node.to));
+          }
+          return false;
+        } else if (name === "Link") {
+          const url = node.node.getChild("URL");
+          if (!url) return;
+          const marks = node.node.getChildren("LinkMark");
+          out.push(mark("link", { "data-href": doc.sliceString(url.from, url.to), title: `${doc.sliceString(url.from, url.to)}（Ctrl+クリックで開く）` }).range(node.from, node.to));
+          if (!touches(node.from, node.to) && marks.length >= 2 && marks[1].from > marks[0].to) {
+            out.push(hide.range(marks[0].from, marks[0].to), hide.range(marks[1].from, node.to));
+          }
+        } else if (name === "URL" && (parent?.name === "Paragraph" || parent?.name === "Autolink")) {
+          out.push(mark("link", { "data-href": doc.sliceString(node.from, node.to) }).range(node.from, node.to));
+        } else if (name === "Blockquote") {
+          for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) out.push(lineClass("quote").range(doc.lineAt(p).from));
+        } else if (name === "QuoteMark") {
+          if (!touchesLine(node.from)) out.push(hide.range(node.from, node.to));
+        } else if (name === "ListMark") {
+          const bullet = parent?.parent?.name === "BulletList";
+          const task = parent?.getChild("Task");
+          if (task && !touchesLine(node.from)) out.push(hide.range(node.from, Math.min(node.to + 1, task.from)));
+          else if (bullet && !touchesLine(node.from)) out.push(Decoration.replace({ widget: new Bullet() }).range(node.from, node.to));
+          else out.push(mark("marker").range(node.from, node.to));
+        } else if (name === "TaskMarker") {
+          const on = /x/i.test(doc.sliceString(node.from, node.to));
+          out.push(Decoration.replace({ widget: new Checkbox(on) }).range(node.from, node.to));
+        } else if (name === "HorizontalRule") {
+          out.push(lineClass("rule").range(doc.lineAt(node.from).from));
+          if (!touchesLine(node.from)) out.push(hide.range(node.from, node.to));
+        } else if (name === "FencedCode") {
+          const first = doc.lineAt(node.from);
+          const last = doc.lineAt(node.to);
+          const closed = last.number > first.number && /^\s*[`~]{3,}\s*$/.test(last.text);
+          const raw = touches(first.from, last.to);
+          for (let n = Math.max(first.number, doc.lineAt(from).number); n <= Math.min(last.number, doc.lineAt(to).number); n++) {
+            const l = doc.line(n);
+            const edge = n === first.number ? " fence first" : closed && n === last.number ? " fence last" : "";
+            out.push(lineClass(`block${edge}${edge && !raw ? " quiet" : ""}`).range(l.from));
+          }
+          if (!raw) {
+            const open = /^\s*[`~]{3,}/.exec(first.text)![0].length;
+            out.push(hide.range(first.from, first.from + open));
+            if (closed && last.length) out.push(hide.range(last.from, last.to));
+          }
+        } else if (name === "CodeBlock") {
+          for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) out.push(lineClass("block").range(doc.lineAt(p).from));
+        } else if (name === "HTMLBlock" || name === "HTMLTag" || name === "CommentBlock" || name === "Comment") {
+          out.push(mark("html").range(node.from, node.to));
+        }
+        return;
+      },
+    });
+  }
+  return Decoration.set(out, true);
+}
+
+export const live: Extension = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = build(view);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = build(u.view);
+    }
+  },
+  { decorations: (v) => v.decorations },
+);

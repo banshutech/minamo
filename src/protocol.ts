@@ -1,0 +1,18 @@
+import type { WireEdit } from "./webview/sync";
+
+export type FromHost =
+  | { type: "open"; text: string; generation: number; line?: number; outline: boolean }
+  | { type: "external"; text: string; generation: number }
+  | { type: "ack"; generation: number }
+  | { type: "image"; markdown: string }
+  | { type: "files"; files: string[] };
+
+export type ToHost =
+  | { type: "ready" }
+  | { type: "files" }
+  | { type: "outline"; open: boolean }
+  | ({ type: "edit" } & WireEdit)
+  | { type: "save" }
+  | { type: "line"; line: number }
+  | { type: "link"; href: string }
+  | { type: "image"; name: string; base64: string; folder: string };
