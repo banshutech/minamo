@@ -182,7 +182,15 @@ export class VSCode {
     });
   }
   async action(label: string) {
-    const box = await until(`右上に「${label}」がある`, () => this.eval(`(() => { const e = [...document.querySelectorAll(".editor-actions .action-label")].find((e) => e.getAttribute("aria-label")?.includes(${JSON.stringify(label)})); const b = e?.getBoundingClientRect(); return b?.width ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null })()`));
+    // 起動直後はボタンが増えて位置がずれるので、落ち着いてから押す。
+    let last = "";
+    const box = await until(`右上に「${label}」がある`, async () => {
+      const now = await this.eval(`(() => { const e = [...document.querySelectorAll(".editor-actions .action-label")].find((e) => e.getAttribute("aria-label")?.includes(${JSON.stringify(label)})); const b = e?.getBoundingClientRect(); return b?.width ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null })()`);
+      const settled = now && JSON.stringify(now) === last;
+      last = JSON.stringify(now);
+      if (!settled) await sleep(250);
+      return settled && now;
+    });
     await this.click(box.x, box.y);
   }
   async screenshot(path: string) {
