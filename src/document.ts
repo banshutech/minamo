@@ -1,29 +1,25 @@
-import MarkdownIt from "markdown-it";
+// 文書の中から、表と見出しを探す。
+import type { Tree } from "@lezer/common";
+import { isMark, parse, renderCell } from "./markdown";
+import { encodeCell, newPipe, parsePipe } from "./pipe";
 import { newTable, parseTable, type Table, TableError } from "./table";
 
-const md = new MarkdownIt({ html: true });
-md.normalizeLink = (url: string) => url;
-md.validateLink = () => true;
-
-export interface HtmlTable {
+interface HtmlTable {
   start: number;
-  line: number;
-  heading: string;
   table?: Table;
   error?: string;
 }
 
-export interface PipeTable {
+interface PipeTable {
   start: number;
   end: number;
-  line: number;
-  heading: string;
 }
 
 export interface Heading {
   title: string;
   level: number;
-  line: number;
+  /** 見出しの行の先頭。 */
+  from: number;
 }
 
 export interface Scan {
@@ -32,76 +28,86 @@ export interface Scan {
   headings: Heading[];
 }
 
-function lineStarts(text: string): number[] {
-  const out = [0];
-  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) out.push(i + 1);
-  return out;
-}
+const lineStart = (text: string, pos: number) => text.lastIndexOf("\n", pos - 1) + 1;
 
-/** 文書中の表と見出しを探す。コードブロックの中は対象にならない。 */
-export function scan(text: string): Scan {
-  const starts = lineStarts(text);
-  const at = (line: number) => starts[line] ?? text.length;
+export function scan(text: string, tree: Tree = parse(text)): Scan {
   const result: Scan = { html: [], pipe: [], headings: [] };
-  let heading = "";
   let done = 0;
-  const tokens = md.parse(text, {});
-  tokens.forEach((token, i) => {
-    if (!token.map) return;
-    const [from, to] = token.map;
-    if (token.type === "heading_open") {
-      heading = tokens[i + 1].content;
-      result.headings.push({ title: heading, level: Number(token.tag.slice(1)), line: from });
-    } else if (token.type === "table_open") {
-      const end = text.slice(0, at(to)).trimEnd().length;
-      result.pipe.push({ start: at(from), end, line: from, heading });
-    } else if (token.type === "html_block") {
-      const re = /<!--[\s\S]*?-->|<table(?=[\s>])/gi;
-      re.lastIndex = Math.max(at(from), done);
-      for (let m = re.exec(text); m && m.index < at(to); m = re.exec(text)) {
-        if (m[0].startsWith("<!--")) continue;
-        const start = m.index;
-        const line = starts.findLastIndex((s) => s <= start);
-        try {
-          const table = parseTable(text, start);
-          if (table.rows.length === 0) throw new TableError("行のない表です");
-          result.html.push({ start, line, heading, table });
-          done = table.end;
-        } catch (e) {
-          if (!(e instanceof TableError)) throw e;
-          result.html.push({ start, line, heading, error: e.message });
-          const close = text.toLowerCase().indexOf("</table>", start);
-          done = close < 0 ? text.length : close + 8;
+  tree.iterate({
+    enter(node) {
+      const heading = /^(?:ATX|Setext)Heading(\d)$/.exec(node.name);
+      if (heading) {
+        let title = "";
+        let pos = node.from;
+        for (let c = node.node.firstChild; c; c = c.nextSibling) {
+          if (!isMark(c.name)) continue;
+          title += text.slice(pos, c.from);
+          pos = c.to;
         }
-        re.lastIndex = done;
+        title += text.slice(pos, node.to);
+        result.headings.push({ title: title.trim(), level: Number(heading[1]), from: lineStart(text, node.from) });
+        return false;
       }
-    }
+      if (node.name === "Table") {
+        result.pipe.push({ start: lineStart(text, node.from), end: node.to });
+        return false;
+      }
+      if (node.name === "HTMLBlock") {
+        done = scanHtml(text, Math.max(node.from, done), node.to, result.html);
+        return false;
+      }
+      // 中に表や見出しを持てるのは、これらだけ。
+      return /^(Document|Blockquote|BulletList|OrderedList|ListItem)$/.test(node.name);
+    },
   });
   return result;
+}
+
+function scanHtml(text: string, from: number, to: number, out: HtmlTable[]): number {
+  const re = /<!--[\s\S]*?-->|<table(?=[\s>])/gi;
+  let done = from;
+  re.lastIndex = from;
+  for (let m = re.exec(text); m && m.index < to; m = re.exec(text)) {
+    if (m[0].startsWith("<!--")) continue;
+    const start = m.index;
+    try {
+      const table = parseTable(text, start);
+      if (table.rows.length === 0) throw new TableError("行のない表です");
+      out.push({ start, table });
+      done = table.end;
+    } catch (e) {
+      if (!(e instanceof TableError)) throw e;
+      out.push({ start, error: e.message });
+      const close = text.toLowerCase().indexOf("</table>", start);
+      done = close < 0 ? text.length : close + 8;
+    }
+    re.lastIndex = done;
+  }
+  return done;
 }
 
 const newline = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
 
 /** Markdownの表をHTML表に置き換える。1行を1つの <tr> にまとめて、差分を読みやすくする。 */
-export function pipeToHtml(text: string, table: PipeTable): string {
-  const nl = newline(text);
-  const html = md
-    .render(text.slice(table.start, table.end))
-    .replace(/<\/?(?:thead|tbody)>\n?/g, "")
-    .replace(/<tr>\n/g, "<tr>")
-    .replace(/(<\/t[dh]>)\n/g, "$1")
-    .trim()
-    .replace(/\n/g, nl);
-  if (!html.startsWith("<table>")) throw new TableError("リストや引用の中の表は変換できません");
-  return text.slice(0, table.start) + html + text.slice(table.end);
+export function pipeToHtml(text: string, { start, end }: PipeTable): string {
+  const table = parsePipe(text, start, end);
+  const align = table.delimiter.cells.map(({ text: d }) => {
+    const side = d.startsWith(":") ? (d.endsWith(":") ? "center" : "left") : d.endsWith(":") ? "right" : "";
+    return side && ` style="text-align:${side}"`;
+  });
+  const rows = table.rows.map((row, r) => {
+    const tag = r === 0 ? "th" : "td";
+    const cells = align.map((a, c) => `<${tag}${a}>${renderCell(encodeCell(row.cells[c]?.text ?? ""))}</${tag}>`);
+    return `<tr>${cells.join("")}</tr>`;
+  });
+  return text.slice(0, start) + ["<table>", ...rows, "</table>"].join(newline(text)) + text.slice(end);
 }
 
-/** 指定した行の前に空の表を入れる。前後に空行を確保する。 */
-export function insertTable(text: string, line: number, rows = 3, cols = 3): { text: string; start: number } {
+/** pos に空の表を入れる。前後に空行を確保する。 */
+export function insertTable(text: string, pos: number, kind: "html" | "pipe"): { text: string; start: number } {
   const nl = newline(text);
-  const pos = lineStarts(text)[line] ?? text.length;
   const head = text.slice(0, pos).trimEnd();
   const tail = text.slice(pos).replace(/^(?:[ \t]*\r?\n)+/, "");
   const lead = head === "" ? "" : head + nl + nl;
-  return { text: `${lead}${newTable(rows, cols, nl)}${nl}${tail === "" ? "" : nl + tail}`, start: lead.length };
+  return { text: `${lead}${kind === "html" ? newTable(3, 3, nl) : newPipe(3, 3, nl)}${nl}${tail === "" ? "" : nl + tail}`, start: lead.length };
 }

@@ -4,7 +4,7 @@ import type { FromHost, ToHost } from "./protocol";
 import { minimalReplace } from "./table";
 import { applyWire } from "./webview/sync";
 
-const EDITOR = "mdTable.editor";
+const EDITOR = "mdEditor.editor";
 const RENDERED_DIFF = "vscode.markdown.preview.editor";
 
 /** エディタとソースを切り替えたときに、読んでいた場所を引き継ぐ。 */
@@ -14,7 +14,7 @@ export function activate(context: vscode.ExtensionContext) {
   const reopen = (id: string) => vscode.commands.executeCommand("reopenActiveEditorWith", id);
   context.subscriptions.push(
     vscode.window.registerCustomEditorProvider(EDITOR, new Provider(context.extensionUri, context.globalState), { webviewOptions: { retainContextWhenHidden: true } }),
-    vscode.commands.registerCommand("mdTable.showSource", async () => {
+    vscode.commands.registerCommand("mdEditor.showSource", async () => {
       const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
       const line = input instanceof vscode.TabInputCustom ? topLines.get(input.uri.toString()) : undefined;
       await reopen("default");
@@ -25,7 +25,7 @@ export function activate(context: vscode.ExtensionContext) {
         editor.revealRange(new vscode.Range(at, at), vscode.TextEditorRevealType.AtTop);
       }
     }),
-    vscode.commands.registerCommand("mdTable.showEditor", async () => {
+    vscode.commands.registerCommand("mdEditor.showEditor", async () => {
       const editor = vscode.window.activeTextEditor;
       const line = editor?.visibleRanges[0]?.start.line;
       if (editor && line !== undefined) {
@@ -36,7 +36,7 @@ export function activate(context: vscode.ExtensionContext) {
       }
       await reopen(EDITOR);
     }),
-    vscode.commands.registerCommand("mdTable.showRenderedDiff", () => reopen(RENDERED_DIFF)),
+    vscode.commands.registerCommand("mdEditor.showRenderedDiff", () => reopen(RENDERED_DIFF)),
   );
 }
 

@@ -2,7 +2,7 @@
 import { syntaxTree } from "@codemirror/language";
 import type { Extension, Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
-import { tablesField } from "./tables";
+import { structure } from "./tables";
 
 class Bullet extends WidgetType {
   eq() { return true; }
@@ -60,7 +60,7 @@ function build(view: EditorView): DecorationSet {
     const l = doc.lineAt(pos);
     return touches(l.from, l.to);
   };
-  const { tables } = state.field(tablesField);
+  const { tables } = state.field(structure);
   const inTable = (from: number, to: number) => tables.some((t) => from >= t.from && to <= t.to);
 
   for (const { from, to } of view.visibleRanges) {

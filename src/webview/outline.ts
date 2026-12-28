@@ -1,5 +1,5 @@
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { tablesField } from "./tables";
+import { structure } from "./tables";
 
 /** 見出しの一覧。今読んでいる見出しに印を付け、押すとそこへ移る。 */
 export function outline(nav: HTMLElement) {
@@ -23,7 +23,7 @@ export function outline(nav: HTMLElement) {
       }
 
       private build() {
-        const { headings } = this.view.state.field(tablesField);
+        const { headings } = this.view.state.field(structure);
         const key = JSON.stringify(headings.map((h) => [h.level, h.title]));
         if (key !== this.key) {
           this.key = key;
@@ -45,7 +45,7 @@ export function outline(nav: HTMLElement) {
 
       private go(i: number) {
         const { state } = this.view;
-        const line = state.doc.line(state.field(tablesField).headings[i].line + 1);
+        const line = state.doc.lineAt(state.field(structure).headings[i].from);
         this.view.dispatch({ selection: { anchor: line.to }, effects: EditorView.scrollIntoView(line.from, { y: "start" }) });
         this.view.focus();
       }
@@ -55,8 +55,7 @@ export function outline(nav: HTMLElement) {
           key: this,
           read: (view) => {
             const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop + 40);
-            const line = view.state.doc.lineAt(block.from).number - 1;
-            return view.state.field(tablesField).headings.findLastIndex((h) => h.line <= line);
+            return view.state.field(structure).headings.findLastIndex((h) => h.from <= block.from);
           },
           write: (now) => {
             [...nav.children].forEach((b, i) => {

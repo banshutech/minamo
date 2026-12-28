@@ -1,8 +1,8 @@
 {
-  "name": "md-table-editor",
-  "displayName": "Markdownエディタ（表をその場で編集）",
+  "name": "md-editor",
+  "displayName": "Markdownエディタ",
   "description": "HTML表もMarkdownの表も、その場でセルを編集できるMarkdownエディタ",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "local",
   "private": true,
   "license": "UNLICENSED",
@@ -17,19 +17,19 @@
   "contributes": {
     "commands": [
       {
-        "command": "mdTable.showSource",
+        "command": "mdEditor.showSource",
         "title": "ソースを表示",
         "category": "Markdown",
         "icon": "$(code)"
       },
       {
-        "command": "mdTable.showEditor",
+        "command": "mdEditor.showEditor",
         "title": "エディタで表示",
         "category": "Markdown",
         "icon": "$(edit)"
       },
       {
-        "command": "mdTable.showRenderedDiff",
+        "command": "mdEditor.showRenderedDiff",
         "title": "整形した差分を表示",
         "category": "Markdown",
         "icon": "$(open-preview)"
@@ -38,56 +38,56 @@
     "menus": {
       "editor/title": [
         {
-          "command": "mdTable.showSource",
+          "command": "mdEditor.showSource",
           "group": "navigation@1",
-          "when": "activeCustomEditorId == 'mdTable.editor'"
+          "when": "activeCustomEditorId == 'mdEditor.editor'"
         },
         {
-          "command": "mdTable.showEditor",
+          "command": "mdEditor.showEditor",
           "group": "navigation@1",
           "when": "activeEditor == 'workbench.editors.files.textFileEditor' && resourceLangId == markdown"
         },
         {
-          "command": "mdTable.showRenderedDiff",
+          "command": "mdEditor.showRenderedDiff",
           "group": "navigation@1",
           "when": "activeEditor == 'workbench.editors.textDiffEditor' && resourceLangId == markdown"
         }
       ],
       "commandPalette": [
         {
-          "command": "mdTable.showSource",
-          "when": "activeCustomEditorId == 'mdTable.editor'"
+          "command": "mdEditor.showSource",
+          "when": "activeCustomEditorId == 'mdEditor.editor'"
         },
         {
-          "command": "mdTable.showEditor",
+          "command": "mdEditor.showEditor",
           "when": "activeEditor == 'workbench.editors.files.textFileEditor' && resourceLangId == markdown"
         },
         {
-          "command": "mdTable.showRenderedDiff",
+          "command": "mdEditor.showRenderedDiff",
           "when": "activeEditor == 'workbench.editors.textDiffEditor' && resourceLangId == markdown"
         }
       ]
     },
     "keybindings": [
       {
-        "command": "mdTable.showSource",
+        "command": "mdEditor.showSource",
         "key": "ctrl+alt+m",
-        "when": "activeCustomEditorId == 'mdTable.editor'"
+        "when": "activeCustomEditorId == 'mdEditor.editor'"
       },
       {
-        "command": "mdTable.showEditor",
+        "command": "mdEditor.showEditor",
         "key": "ctrl+alt+m",
         "when": "activeEditor == 'workbench.editors.files.textFileEditor' && resourceLangId == markdown"
       },
       {
-        "command": "mdTable.showRenderedDiff",
+        "command": "mdEditor.showRenderedDiff",
         "key": "ctrl+alt+m",
         "when": "activeEditor == 'workbench.editors.textDiffEditor' && resourceLangId == markdown"
       }
     ],
     "customEditors": [
       {
-        "viewType": "mdTable.editor",
+        "viewType": "mdEditor.editor",
         "displayName": "Markdownエディタ",
         "selector": [
           {
@@ -120,12 +120,11 @@
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.5",
+    "@lezer/common": "^1.5.7",
     "@lezer/highlight": "^1.2.5",
     "@lezer/markdown": "^1.8.3",
     "@types/bun": "^1.5.0",
-    "@types/markdown-it": "^14.2.0",
     "@types/vscode": "1.150",
-    "markdown-it": "^15.2.2",
     "typescript": "^7.1.2"
   }
 }

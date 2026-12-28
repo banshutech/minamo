@@ -20,6 +20,21 @@ PC ──EtherCAT──> nucleo
 終わり。
 `;
 
+/** ブラウザーが書き直してしまいやすい書き方。 */
+const RAW = `# 書き方
+
+<table>
+<tr><td>一<br/>二</td><td>&quot;引用&quot; > 記号</td></tr>
+<tr><td align=center>終わりの空白 </td><td><IMG src=a.png></td></tr>
+</table>
+
+| a | b |
+|:--|---|
+| \`x\` と **y** |c|
+
+最後の行
+`;
+
 /** 実際の規約文書に近い大きさ（80行のHTML表と、規約ごとの見出し）。 */
 const LARGE = (() => {
   const ids = Array.from({ length: 79 }, (_, i) => `rule-${String(i + 1).padStart(2, "0")}`);
@@ -77,6 +92,25 @@ export const scenarios: Record<string, Scenario> = {
       await code.saved("最初の内容に戻る", "sample.md", (s) => s === SAMPLE);
     },
   },
+  見ただけでは変えない: {
+    files: { "raw.md": RAW },
+    async run(code, step) {
+      const e = await code.open("raw.md", "書き方");
+      step("すべてのセルをクリックしても、文書は変わらない");
+      for (const text of ["一二", "\"引用\" > 記号", "x と y", "終わりの空白"]) await e.click(`cell(${JSON.stringify(text)})`);
+      await e.click(`line("最後の行")`);
+      await sleep(500);
+      if (await code.eval(`!!document.querySelector(".tab.dirty")`)) throw new Error("触っていないのに未保存になった");
+      step("窓を切り替えて戻っても、セルの記号が消えない");
+      await e.click(`cell("x と y")`);
+      await code.click(200, 400);
+      await sleep(200);
+      await e.click(`cell("x と y") ?? cell("\`x\` と **y**")`);
+      await code.key("End");
+      await code.type("z");
+      await code.saved("記号が残る", "raw.md", (t) => t === RAW.replace("**y**", "**y**z"));
+    },
+  },
   本文と表の間: {
     files: { "sample.md": SAMPLE, "docs/other.md": "# other\n", "below.md": "# below\n\n| a |\n| --- |\n| 1 |\n\n" },
     async run(code, step) {
@@ -124,8 +158,9 @@ export const scenarios: Record<string, Scenario> = {
     },
   },
   大きな文書: {
-    files: { "large.md": LARGE },
+    files: { "large.md": LARGE, "small.md": "# 小さな文書\n" },
     async run(code, step) {
+      await code.open("small.md", "小さな文書");
       const started = performance.now();
       let e = await code.open("large.md", "大きな規約");
       step(`開く（${Math.round(performance.now() - started)}ms）`);
@@ -167,8 +202,12 @@ export const scenarios: Record<string, Scenario> = {
     async run(code, step) {
       const e = await code.open("sample.md", "サンプル");
       step("ほかの場所での変更を取り込む");
-      await code.write("sample.md", SAMPLE.replace("終わり。", "外から変更。"));
-      await e.until("画面に出る", `!!line("外から変更。")`);
+      // 起動直後は、VS Codeがまだファイルを見張っていないことがある。
+      await until("画面に出る", async () => {
+        await code.write("sample.md", SAMPLE.replace("終わり。", "外から変更。"));
+        await sleep(500);
+        return e.eval(`return !!line("外から変更。")`);
+      });
       step("CRLFを保つ");
       const g = await code.open("crlf.md", "crlf");
       await g.click(`cell("2")`);

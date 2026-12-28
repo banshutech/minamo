@@ -117,18 +117,20 @@ export class VSCode {
     const box = await until(`一覧に ${name} がある`, () => this.eval(`(() => { const b = [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].find((e) => e.textContent.trim().startsWith(${JSON.stringify(label)}))?.getBoundingClientRect(); return b && { x: b.x + 80, y: b.y + b.height / 2 } })()`));
     await this.click(box.x, box.y);
     // まっさらな環境の初回は、拡張が読み込まれる前にソースとして開くことがある。
-    const state = await until("ファイルが開く", () => this.eval(`(() => {
-      const labels = [...document.querySelectorAll(".editor-actions .action-label")].map((e) => e.getAttribute("aria-label") ?? "");
-      return labels.some((l) => l.includes("エディタで表示")) ? "source" : labels.some((l) => l.includes("ソースを表示")) ? "editor" : null;
-    })()`), 20_000);
-    if (state === "source") await this.action("エディタで表示");
+    const shows = (label: string) => this.eval(`[...document.querySelectorAll(".editor-actions .action-label")].some((e) => e.getAttribute("aria-label")?.includes(${JSON.stringify(label)}))`);
+    await until("エディタで開く", async () => {
+      if (await shows("ソースを表示")) return true;
+      if (await shows("エディタで表示")) await this.action("エディタで表示");
+      await sleep(300);
+      return false;
+    }, 30_000);
     return this.editor(text);
   }
 
   /** 開いているエディタのうち、text を含むもの。 */
   editor(text: string): Promise<Editor> {
     return until(`エディタに「${text}」が出る`, async () => {
-      for (const t of (await list(this.port)).filter((t) => t.type === "iframe" && /md-table-editor/.test(t.url))) {
+      for (const t of (await list(this.port)).filter((t) => t.type === "iframe" && /extensionId=local\.md-editor/.test(t.url))) {
         const target = await Target.connect(t.webSocketDebuggerUrl);
         const e = new Editor(this, target);
         const ok = await e.eval(`return d.visibilityState === "visible" && !!d.querySelector(".cm-content")?.innerText.includes(${JSON.stringify(text)})`).catch(() => false);

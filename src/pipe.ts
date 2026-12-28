@@ -54,7 +54,12 @@ export function parsePipe(text: string, start: number, end: number): Pipe {
   return { start, end, rows, delimiter, width: rows[0].cells.length };
 }
 
-const encode = (s: string) => s.trim().replace(/\r?\n/g, "<br>").replace(/\|/g, "\\|");
+export const encodeCell = (s: string) => s.trim().replace(/\r?\n/g, "<br>").replace(/\|/g, "\\|");
+
+export function newPipe(rows: number, cols: number, nl: string): string {
+  const line = (cell: string) => `|${Array(cols).fill(cell).join("|")}|`;
+  return [line("  "), line(" --- "), ...Array<string>(rows - 1).fill(line("  "))].join(nl);
+}
 
 /** 行を組み立て直す。各セルの前後の空白は元のまま残す。 */
 function rebuild(text: string, row: PipeRow, width: number, change: (cells: string[]) => void): string {
@@ -64,7 +69,7 @@ function rebuild(text: string, row: PipeRow, width: number, change: (cells: stri
   return `${row.indent}|${cells.join("|")}|`;
 }
 
-const pad = (s: string) => ` ${encode(s)} `;
+const pad = (s: string) => ` ${encodeCell(s)} `;
 
 /** 結合や見出しの切り替えはMarkdownの表では表せないので、HTML表に変換してから行う。 */
 export const needsHtml = (op: Op) => op.kind === "merge" || op.kind === "toggleHeader";
@@ -89,7 +94,7 @@ export function applyPipeOp(text: string, start: number, end: number, op: Op): s
       const old = cells[c];
       const lead = old.trim() ? /^\s*/.exec(old)![0] : " ";
       const tail = old.trim() ? /\s*$/.exec(old)![0] : " ";
-      cells[c] = lead + encode(value) + tail;
+      cells[c] = lead + encodeCell(value) + tail;
     }));
   };
   const columns = (change: (cells: string[], empty: string) => void) => {

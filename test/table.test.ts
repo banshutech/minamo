@@ -165,9 +165,11 @@ describe("ランダムな操作", () => {
 
 describe("文書", () => {
   test("コードブロックの中の表は拾わない", () => {
-    const s = scan("# 見出し\n\n```html\n<table><tr><td>x</td></tr></table>\n```\n\n<table>\n<tr><td>y</td></tr>\n</table>\n\n| a | b |\n|---|---|\n| 1 | 2 |\n");
-    expect(s.html.map((t) => [t.line, t.heading, t.error])).toEqual([[6, "見出し", undefined]]);
-    expect(s.pipe.map((t) => t.line)).toEqual([10]);
+    const text = "# 見出し\n\n```html\n<table><tr><td>x</td></tr></table>\n```\n\n<table>\n<tr><td>y</td></tr>\n</table>\n\n| a | b |\n|---|---|\n| 1 | 2 |\n";
+    const s = scan(text);
+    expect(s.headings).toEqual([{ title: "見出し", level: 1, from: 0 }]);
+    expect(s.html.map((t) => [t.start, t.error])).toEqual([[text.lastIndexOf("<table>"), undefined]]);
+    expect(s.pipe.map((t) => t.start)).toEqual([text.indexOf("| a |")]);
   });
   test("入れ子の表は壊さず、理由を返す", () => {
     const s = scan("<table>\n<tr><td><table><tr><td>x</td></tr></table></td></tr>\n</table>\n");
@@ -180,9 +182,9 @@ describe("文書", () => {
     );
   });
   test("新しい表の前後に空行が入る", () => {
-    expect(insertTable("# a\n本文\n# b\n", 2, 2, 1).text).toBe(`# a\n本文\n\n${newTable(2, 1, "\n")}\n\n# b\n`);
-    expect(insertTable("", 0, 2, 1).text).toBe(`${newTable(2, 1, "\n")}\n`);
-    expect(insertTable("x", 1, 2, 1).text).toBe(`x\n\n${newTable(2, 1, "\n")}\n`);
+    expect(insertTable("# a\n本文\n# b\n", 6, "html").text).toBe(`# a\n本文\n\n${newTable(3, 3, "\n")}\n\n# b\n`);
+    expect(insertTable("", 0, "html").text).toBe(`${newTable(3, 3, "\n")}\n`);
+    expect(insertTable("x", 1, "pipe").text).toBe("x\n\n|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n");
   });
   test("変わった部分だけを置き換える", () => {
     expect(minimalReplace("abcabc", "abcXabc")).toEqual({ start: 3, end: 3, text: "X" });
