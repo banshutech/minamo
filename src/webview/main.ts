@@ -14,6 +14,7 @@ import { addImage } from "./images";
 import { linkCompletion } from "./links";
 import { live, reloadImages } from "./live";
 import { outline } from "./outline";
+import { keepFocus } from "./refocus";
 import { Sync } from "./sync";
 import { structure, tables } from "./tables";
 import { phrases, theme } from "./theme";
@@ -198,4 +199,5 @@ window.addEventListener("click", (e) => {
   else post({ type: "link", href });
 }, true);
 
+keepFocus(() => view?.contentDOM);
 post({ type: "ready" });

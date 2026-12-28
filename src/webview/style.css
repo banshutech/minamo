@@ -48,12 +48,14 @@ button[aria-pressed="true"] { background: var(--vscode-toolbar-hoverBackground);
 .link, a { color: var(--vscode-textLink-foreground); text-decoration: none; }
 .link:hover, a:hover { text-decoration: underline; }
 .marker, .html { color: var(--vscode-descriptionForeground); }
-.bullet { display: inline-block; width: 0.6em; }
+.dot, .none { font-size: 0; }
+.dot::before { content: "•"; font-size: var(--vscode-markdown-font-size, 14px); }
+.indent { display: inline-block; text-indent: 0; text-align: right; white-space: pre; }
 .cm-editor .quote { padding-left: 1em; border-left: 3px solid var(--vscode-textBlockQuote-border, var(--vscode-panel-border)); color: var(--vscode-descriptionForeground); }
 .rule { background: linear-gradient(var(--vscode-panel-border), var(--vscode-panel-border)) center / 100% 1px no-repeat; }
 .code, td code, th code { padding: 1px 4px; border-radius: 3px; color: var(--vscode-textPreformat-foreground); background: var(--vscode-textPreformat-background); font-family: var(--vscode-editor-font-family); font-size: 0.92em; }
 .cm-editor .block { padding: 0 14px; color: var(--vscode-editor-foreground); background: var(--vscode-textCodeBlock-background); font-family: var(--vscode-editor-font-family); font-size: 0.95em; line-height: 1.55; }
-.fence { color: var(--vscode-descriptionForeground); font-size: 0.8em; }
+.cm-editor .fence { color: var(--vscode-descriptionForeground); font-size: 0.8em; }
 .first { border-radius: 5px 5px 0 0; }
 .last { border-radius: 0 0 5px 5px; }
 img { max-width: 100%; }

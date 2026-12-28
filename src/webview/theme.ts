@@ -15,7 +15,7 @@ export const theme: Extension = [
     { tag: [t.function(t.variableName), t.function(t.propertyName), t.macroName], color: color("terminal-ansiBlue") },
     { tag: [t.typeName, t.className, t.namespace, t.tagName], color: color("terminal-ansiCyan") },
     { tag: [t.propertyName, t.attributeName], color: color("terminal-ansiBrightBlue") },
-    { tag: [t.lineComment, t.blockComment, t.docComment], color: color("descriptionForeground"), fontStyle: "italic" },
+    { tag: t.comment, color: color("descriptionForeground"), fontStyle: "italic" },
   ])),
 ];
 

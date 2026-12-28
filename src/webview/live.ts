@@ -1,18 +1,9 @@
 // 記号を隠して仕上がりに近い見た目にする。カーソルのある所だけ、元のMarkdownを見せる。
 import { syntaxTree } from "@codemirror/language";
+import type { SyntaxNode } from "@lezer/common";
 import { type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { structure } from "./tables";
-
-class Bullet extends WidgetType {
-  eq() { return true; }
-  toDOM() {
-    const el = document.createElement("span");
-    el.className = "bullet";
-    el.textContent = "•";
-    return el;
-  }
-}
 
 class Checkbox extends WidgetType {
   constructor(readonly on: boolean) { super(); }
@@ -72,6 +63,9 @@ function build(view: EditorView): DecorationSet {
   const { tables } = state.field(structure);
   const inTable = (from: number, to: number) => tables.some((t) => from >= t.from && to <= t.to);
 
+  // 箇条書きの行ごとの、字下げの幅(em)と、記号や空白が終わって本文が始まる位置。
+  const listed = new Map<number, { width: number; body: number }>();
+
   for (const { from, to } of view.visibleRanges) {
     syntaxTree(state).iterate({
       from, to,
@@ -113,12 +107,21 @@ function build(view: EditorView): DecorationSet {
           for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) out.push(lineClass("quote").range(doc.lineAt(p).from));
         } else if (name === "QuoteMark") {
           if (!touchesLine(node.from)) out.push(hide.range(node.from, node.to));
+        } else if (name === "ListItem") {
+          let width = 0;
+          for (let p: SyntaxNode | null = node.node; p; p = p.parent) if (p.name === "ListItem") width += p.parent?.name === "OrderedList" ? 1.8 : p.getChild("Task") ? 1.7 : 1.2;
+          const marker = node.node.getChild("Task")?.getChild("TaskMarker") ?? node.node.getChild("ListMark");
+          for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) {
+            const l = doc.lineAt(p);
+            const start = p === node.from && marker ? marker.to : l.from;
+            listed.set(l.from, { width, body: start + /^\s*/.exec(doc.sliceString(start, l.to))![0].length });
+          }
         } else if (name === "ListMark") {
           const bullet = parent?.parent?.name === "BulletList";
           const task = parent?.getChild("Task");
-          if (task && !touchesLine(node.from)) out.push(hide.range(node.from, Math.min(node.to + 1, task.from)));
-          else if (bullet && !touchesLine(node.from)) out.push(Decoration.replace({ widget: new Bullet() }).range(node.from, node.to));
-          else out.push(mark("marker").range(node.from, node.to));
+          // 置き換えずに見た目だけを変える。置き換えると、字下げの枠に入らない。
+          const look = touchesLine(node.from) ? "" : task ? " none" : bullet ? " dot" : "";
+          out.push(mark(`marker${look}`).range(node.from, task ? task.from : node.to));
         } else if (name === "TaskMarker") {
           const on = /x/i.test(doc.sliceString(node.from, node.to));
           out.push(Decoration.replace({ widget: new Checkbox(on) }).range(node.from, node.to));
@@ -133,7 +136,9 @@ function build(view: EditorView): DecorationSet {
           for (let n = Math.max(first.number, doc.lineAt(from).number); n <= Math.min(last.number, doc.lineAt(to).number); n++) {
             const l = doc.line(n);
             const edge = n === first.number ? " fence first" : closed && n === last.number ? " fence last" : "";
-            out.push(lineClass(`block${edge}${edge && !raw ? " quiet" : ""}`).range(l.from));
+            const inList = listed.get(l.from);
+            listed.delete(l.from);
+            out.push(Decoration.line({ class: `block${edge}`, attributes: inList ? { style: `margin-left: ${inList.width}em` } : {} }).range(l.from));
           }
           if (!raw) {
             const open = /^\s*[`~]{3,}/.exec(first.text)![0].length;
@@ -148,6 +153,12 @@ function build(view: EditorView): DecorationSet {
         return;
       },
     });
+  }
+  // 折り返した2行目以降を、記号の下ではなく本文の下に揃える。
+  for (const [from, { width, body }] of listed) {
+    if (inTable(from, from)) continue;
+    out.push(Decoration.line({ attributes: { style: `padding-left: ${width}em; text-indent: -${width}em` } }).range(from));
+    if (body > from) out.push(Decoration.mark({ class: "indent", attributes: { style: `width: ${width}em` } }).range(from, body));
   }
   return Decoration.set(out, true);
 }

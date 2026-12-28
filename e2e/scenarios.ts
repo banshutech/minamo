@@ -35,6 +35,29 @@ const RAW = `# 書き方
 最後の行
 `;
 
+const LONG = "とても長い文章なので画面の右端で折り返す。".repeat(6);
+const LOOK = `# 見た目
+
+- 長い項目${LONG}
+  - 入れ子の項目${LONG}
+
+  続きの段落${LONG}
+- [x] 完了の項目${LONG}
+
+1. 番号の項目${LONG}
+
+\`\`\`powershell
+# 説明
+Get-ChildItem
+\`\`\`
+
+| 見出し |
+| --- |
+| 値 |
+
+最後
+`;
+
 /** 実際の規約文書に近い大きさ（80行のHTML表と、規約ごとの見出し）。 */
 const LARGE = (() => {
   const ids = Array.from({ length: 79 }, (_, i) => `rule-${String(i + 1).padStart(2, "0")}`);
@@ -111,6 +134,38 @@ export const scenarios: Record<string, Scenario> = {
       await code.key("End");
       await code.type("z");
       await code.saved("記号が残る", "raw.md", (t) => t === RAW.replace("**y**", "**y**z"));
+    },
+  },
+  戻っても続きを書ける: {
+    files: { "sample.md": SAMPLE },
+    async run(code, step) {
+      const e = await code.open("sample.md", "サンプル");
+      const leaveAndReturn = async () => {
+        await code.click(200, 500);
+        await until("画面の外へ移る", () => e.eval("return d.activeElement === d.body"));
+        // エディタへフォーカスを戻す、VS Codeのショートカット。
+        await code.key("1", CTRL);
+        await sleep(200);
+      };
+      step("表のセル: 同じ文字の位置に戻る");
+      await e.click(`cell("OSが決める")`);
+      await code.key("Home");
+      await leaveAndReturn();
+      await code.type("各");
+      await code.saved("先頭に入る", "sample.md", (s) => s.includes("| 各OSが決める |"));
+      step("記号のあるセル");
+      await e.click(`cell("nucleo")`);
+      await code.key("End");
+      await code.type("`x`");
+      await leaveAndReturn();
+      await code.type("y");
+      await code.saved("記号が残る", "sample.md", (s) => s.includes("| nucleo`x`y |"));
+      step("本文");
+      await e.click(`line("終わり")`);
+      await code.key("Home");
+      await leaveAndReturn();
+      await code.type("これで");
+      await code.saved("本文に入る", "sample.md", (s) => s.endsWith("これで終わり。\n"));
     },
   },
   本文と表の間: {
@@ -218,6 +273,35 @@ export const scenarios: Record<string, Scenario> = {
       await code.key("Tab");
       await code.type("n");
       await code.saved("CRLFのまま変わる", "crlf.md", (s) => s === "# crlf\r\n\r\n| a | b |\r\n| --- | --- |\r\n| 1 | 20 |\r\n| n |  |\r\n");
+    },
+  },
+  見た目: {
+    files: { "look.md": LOOK },
+    async run(code, step) {
+      const e = await code.open("look.md", "見た目");
+      await e.click(`line("最後")`);
+      const color = (find: string, prop = "color") => e.eval(`return w.getComputedStyle(${find}).${prop}`);
+      const code1 = `line("Get-ChildItem")`;
+      const brightness = (rgb: string) => Math.max(...(rgb.match(/[\d.]+/g) ?? ["255"]).slice(0, 3).map(Number));
+      step("暗いテーマで、背景が白い所がない");
+      await code.key("f", CTRL);
+      await e.until("検索欄が出る", `!!d.querySelector(".cm-textfield")`);
+      for (const find of ["d.body", code1, `cell("見出し")`, `d.querySelector(".cm-textfield")`, `d.querySelector(".cm-panels")`]) {
+        const bg = await color(find, "backgroundColor");
+        if (brightness(bg) > 100 && !/, 0\)$/.test(bg)) throw new Error(`${find} の背景が明るい: ${bg}`);
+      }
+      await code.key("Escape");
+      step("コードの言語名とコメントは、コードと違う色");
+      const plain = await color(code1);
+      if ((await color(`line("powershell")`)) === plain) throw new Error("言語名がコードと同じ色");
+      await e.until("コメントに色が付く", `w.getComputedStyle(line("# 説明").querySelector("span") ?? line("# 説明")).color !== ${JSON.stringify(plain)}`);
+      step("箇条書きの折り返しが、本文の下に揃う");
+      for (const text of ["長い項目", "番号の項目", "入れ子の項目", "完了の項目", "続きの段落"]) {
+        const lefts: number[] = await e.eval(`const l = line("${text}"); const t = d.createTreeWalker(l, 4); let n; while ((n = t.nextNode()) && !n.data.includes("${text}")); const r = d.createRange(); r.setStart(n, n.data.indexOf("${text}")); r.setEnd(n, n.length); return [...new Set([...r.getClientRects()].map((b) => Math.round(b.left)))]`);
+        if (Math.max(...lefts) - Math.min(...lefts) > 2) throw new Error(`${text}: 行の左端がずれている ${lefts}`);
+      }
+      const height = await e.eval(`return line("長い項目").getBoundingClientRect().height`);
+      if (height < 40) throw new Error("折り返していないので、確かめられていない");
     },
   },
   リンクと図: {

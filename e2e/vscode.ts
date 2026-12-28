@@ -149,9 +149,9 @@ export class VSCode {
     await sleep(120);
   }
   async key(key: string, modifiers = 0) {
-    const letter = key.length === 1;
+    const letter = /^[a-z]$/i.test(key);
     for (const type of ["rawKeyDown", "keyUp"]) {
-      await this.page.send("Input.dispatchKeyEvent", { type, key, code: letter ? `Key${key.toUpperCase()}` : key, windowsVirtualKeyCode: KEYS[key] ?? key.toUpperCase().charCodeAt(0), modifiers });
+      await this.page.send("Input.dispatchKeyEvent", { type, key, code: letter ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key, windowsVirtualKeyCode: KEYS[key] ?? key.toUpperCase().charCodeAt(0), modifiers });
     }
     await sleep(80);
   }
