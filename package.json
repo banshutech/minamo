@@ -106,8 +106,9 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "bun test",
+    "test": "bun test test",
     "build": "bun build.ts",
+    "e2e": "bun run build && bun e2e/run.ts",
     "package": "bun run build && bunx @vscode/vsce package --no-dependencies --skip-license --allow-missing-repository"
   },
   "devDependencies": {

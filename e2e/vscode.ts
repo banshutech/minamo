@@ -1,0 +1,208 @@
+// 普段の環境から切り離したVS Codeを起動し、実際のクリックとキー入力で操作する。
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const EXE = process.env.VSCODE_PATH ?? join(process.env.LOCALAPPDATA ?? "", "Programs/Microsoft VS Code Insiders/Code - Insiders.exe");
+const PROJECT = join(import.meta.dir, "..");
+export const CTRL = 2;
+export const SHIFT = 8;
+export const ALT = 1;
+const KEYS: Record<string, number> = { Enter: 13, Tab: 9, Escape: 27, End: 35, Home: 36, ArrowUp: 38, ArrowDown: 40, Backspace: 8, Delete: 46 };
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function until<T>(what: string, get: () => Promise<T | undefined | false | null>, ms = 10_000): Promise<T> {
+  const end = performance.now() + ms;
+  for (;;) {
+    const v = await get().catch(() => undefined);
+    if (v) return v;
+    if (performance.now() > end) throw new Error(`時間内に起きなかった: ${what}`);
+    await sleep(50);
+  }
+}
+
+class Target {
+  private id = 0;
+  private readonly waiting = new Map<number, (m: any) => void>();
+  private constructor(private readonly ws: WebSocket) {
+    ws.onmessage = (e) => {
+      const m = JSON.parse(String(e.data));
+      this.waiting.get(m.id)?.(m);
+      this.waiting.delete(m.id);
+    };
+  }
+  static async connect(url: string) {
+    const ws = new WebSocket(url);
+    await new Promise((ok, ng) => {
+      ws.onopen = ok;
+      ws.onerror = ng;
+    });
+    return new Target(ws);
+  }
+  send(method: string, params: object = {}) {
+    return new Promise<any>((r) => {
+      this.waiting.set(++this.id, r);
+      this.ws.send(JSON.stringify({ id: this.id, method, params }));
+    });
+  }
+  async eval(expression: string): Promise<any> {
+    const { result } = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? "evalに失敗");
+    return result?.result?.value;
+  }
+  close() {
+    this.ws.close();
+  }
+}
+
+/** 式の中で使える道具。d は文書、cell と line と button は文字列から要素を探す。 */
+const PRELUDE = `
+const d = document.querySelector("iframe").contentDocument, w = d.defaultView;
+const has = (s) => [...d.querySelectorAll(s)];
+const cell = (t) => has("td, th").find((e) => e.textContent.trim() === t);
+const line = (t) => has(".cm-line").find((e) => e.textContent.includes(t));
+const button = (t) => has("#bar button").find((e) => e.textContent === t);
+const heading = (t) => has("nav button").find((e) => e.textContent.includes(t));
+`;
+
+export class Editor {
+  constructor(private readonly code: VSCode, private readonly target: Target) {}
+  eval(body: string) {
+    return this.target.eval(`(async () => { ${PRELUDE} ${body} })()`);
+  }
+  until(what: string, expression: string) {
+    return until(what, () => this.eval(`return ${expression}`));
+  }
+  async click(expression: string, modifiers = 0) {
+    const box = await until(`要素がある: ${expression}`, () =>
+      this.eval(`const e = ${expression}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); await new Promise((r) => setTimeout(r, 50)); const b = e.getBoundingClientRect(); return { x: b.x + Math.min(b.width / 2, 200), y: b.y + b.height / 2 }`));
+    const frame = await this.code.eval(`(() => { const b = [...document.querySelectorAll("iframe")].map((f) => f.getBoundingClientRect()).find((b) => b.width > 200 && b.height > 200 && b.x >= 0); return { x: b.x, y: b.y } })()`);
+    await this.code.click(frame.x + box.x, frame.y + box.y, modifiers);
+  }
+  paste(build: string) {
+    return this.eval(`const t = new w.DataTransfer(); ${build}; d.activeElement.dispatchEvent(new w.ClipboardEvent("paste", { clipboardData: t, bubbles: true, cancelable: true }))`);
+  }
+}
+
+export class VSCode {
+  private constructor(readonly dir: string, private readonly port: number, private readonly page: Target) {}
+
+  static async launch(port: number, files: Record<string, string>, args: (dir: string) => string[] = () => []) {
+    const dir = await mkdtemp(join(tmpdir(), "md-editor-e2e-"));
+    await mkdir(join(dir, "user/User"), { recursive: true });
+    await Bun.write(join(dir, "user/User/settings.json"), JSON.stringify({
+      "workbench.startupEditor": "none", "security.workspace.trust.enabled": false, "update.mode": "none", "telemetry.telemetryLevel": "off",
+      "workbench.secondarySideBar.defaultVisibility": "hidden", "chat.disableAIFeatures": true, "window.restoreWindows": "none",
+    }));
+    for (const [name, text] of Object.entries(files)) await Bun.write(join(dir, "ws", name), text);
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(VSCODE|ELECTRON)/.test(k)));
+    Bun.spawn([EXE, "--user-data-dir", join(dir, "user"), "--extensions-dir", join(dir, "ext"), `--extensionDevelopmentPath=${PROJECT}`,
+      `--remote-debugging-port=${port}`, "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
+      "--new-window", "--skip-welcome", "--skip-release-notes", join(dir, "ws"), ...args(join(dir, "ws"))], { env, stdout: "ignore", stderr: "ignore" });
+    const found = await until("VS Codeの起動", async () => (await list(port)).find((t) => t.type === "page" && /workbench/.test(t.url)), 40_000);
+    const page = await Target.connect(found.webSocketDebuggerUrl);
+    const code = new VSCode(dir, port, page);
+    await until("ファイル一覧の表示", () => page.eval(`!!document.querySelector(".explorer-folders-view .monaco-list-row")`), 40_000);
+    return code;
+  }
+
+  eval(expression: string) {
+    return this.page.eval(expression);
+  }
+
+  /** ファイルを開き、そのエディタの準備ができるまで待つ。text はその文書だけにある文字。 */
+  async open(name: string, text: string): Promise<Editor> {
+    const label = name.split("/").at(-1);
+    const box = await until(`一覧に ${name} がある`, () => this.eval(`(() => { const b = [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].find((e) => e.textContent.trim().startsWith(${JSON.stringify(label)}))?.getBoundingClientRect(); return b && { x: b.x + 80, y: b.y + b.height / 2 } })()`));
+    await this.click(box.x, box.y);
+    // まっさらな環境の初回は、拡張が読み込まれる前にソースとして開くことがある。
+    const state = await until("ファイルが開く", () => this.eval(`(() => {
+      const labels = [...document.querySelectorAll(".editor-actions .action-label")].map((e) => e.getAttribute("aria-label") ?? "");
+      return labels.some((l) => l.includes("エディタで表示")) ? "source" : labels.some((l) => l.includes("ソースを表示")) ? "editor" : null;
+    })()`), 20_000);
+    if (state === "source") await this.action("エディタで表示");
+    return this.editor(text);
+  }
+
+  /** 開いているエディタのうち、text を含むもの。 */
+  editor(text: string): Promise<Editor> {
+    return until(`エディタに「${text}」が出る`, async () => {
+      for (const t of (await list(this.port)).filter((t) => t.type === "iframe" && /md-table-editor/.test(t.url))) {
+        const target = await Target.connect(t.webSocketDebuggerUrl);
+        const e = new Editor(this, target);
+        const ok = await e.eval(`return d.visibilityState === "visible" && !!d.querySelector(".cm-content")?.innerText.includes(${JSON.stringify(text)})`).catch(() => false);
+        if (ok) return e;
+        target.close();
+      }
+      return undefined;
+    }, 20_000);
+  }
+
+  async click(x: number, y: number, modifiers = 0) {
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+      const idle = type === "mouseMoved";
+      await this.page.send("Input.dispatchMouseEvent", { type, x, y, modifiers, button: idle ? "none" : "left", clickCount: idle ? 0 : 1 });
+    }
+    await sleep(120);
+  }
+  async key(key: string, modifiers = 0) {
+    const letter = key.length === 1;
+    for (const type of ["rawKeyDown", "keyUp"]) {
+      await this.page.send("Input.dispatchKeyEvent", { type, key, code: letter ? `Key${key.toUpperCase()}` : key, windowsVirtualKeyCode: KEYS[key] ?? key.toUpperCase().charCodeAt(0), modifiers });
+    }
+    await sleep(80);
+  }
+  async type(text: string) {
+    await this.page.send("Input.insertText", { text });
+    await sleep(50);
+  }
+  /** 日本語入力の、変換中から確定まで。 */
+  async compose(parts: string[], result: string) {
+    for (const text of parts) {
+      await this.page.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+      await sleep(60);
+    }
+    await this.type(result);
+  }
+  read(name: string) {
+    return Bun.file(join(this.dir, "ws", name)).text();
+  }
+  write(name: string, text: string) {
+    return Bun.write(join(this.dir, "ws", name), text);
+  }
+  /** 保存して、ファイルの中身が条件を満たすまで待つ。 */
+  async saved(what: string, name: string, ok: (text: string) => boolean) {
+    await this.key("s", CTRL);
+    let last = "";
+    await until(what, async () => ok((last = await this.read(name))), 4_000).catch(() => {
+      throw new Error(`${what}\n--- ${name} ---\n${last.slice(-1500)}`);
+    });
+  }
+  async action(label: string) {
+    const box = await until(`右上に「${label}」がある`, () => this.eval(`(() => { const e = [...document.querySelectorAll(".editor-actions .action-label")].find((e) => e.getAttribute("aria-label")?.includes(${JSON.stringify(label)})); const b = e?.getBoundingClientRect(); return b?.width ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null })()`));
+    await this.click(box.x, box.y);
+  }
+  async screenshot(path: string) {
+    const { result } = await this.page.send("Page.captureScreenshot", { format: "png" });
+    await Bun.write(path, Buffer.from(result.data, "base64"));
+  }
+  async close() {
+    const version: any = await (await fetch(`http://127.0.0.1:${this.port}/json/version`)).json();
+    const browser = await Target.connect(version.webSocketDebuggerUrl);
+    void browser.send("Browser.close");
+    await until("VS Codeの終了", async () => fetch(`http://127.0.0.1:${this.port}/json`).then(() => false, () => true));
+    // 終了直後はファイルがまだ使われていることがある。
+    for (let i = 0; i < 20; i++) {
+      try {
+        return await rm(this.dir, { recursive: true, force: true });
+      } catch {
+        await sleep(250);
+      }
+    }
+  }
+}
+
+async function list(port: number): Promise<any[]> {
+  return (await fetch(`http://127.0.0.1:${port}/json`)).json() as Promise<any[]>;
+}

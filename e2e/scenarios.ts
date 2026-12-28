@@ -1,0 +1,193 @@
+import { ALT, CTRL, SHIFT, sleep, until, VSCode } from "./vscode";
+
+const SAMPLE = `# サンプル
+
+本文の **太字** と \`code\` です。
+
+\`\`\`text
+PC ──EtherCAT──> nucleo
+\`\`\`
+
+| 項目 | PC | nucleo |
+| --- | --- | --- |
+| 起点 | OSが決める | スケジューラの開始 |
+
+<table>
+<tr><th rowspan="2">全般</th><td><code>syntax-error</code></td><td>構文エラーのない状態にする。</td></tr>
+<tr><td><code>unused</code></td><td>使わないものは消す。</td></tr>
+</table>
+
+終わり。
+`;
+
+/** 実際の規約文書に近い大きさ（80行のHTML表と、規約ごとの見出し）。 */
+const LARGE = (() => {
+  const ids = Array.from({ length: 79 }, (_, i) => `rule-${String(i + 1).padStart(2, "0")}`);
+  const row = (id: string, i: number) => `<tr>${i % 10 === 0 ? `<th rowspan="${Math.min(10, 79 - i)}">分類${i / 10}</th>` : ""}<td><a href="#${id}"><code>${id}</code></a></td><td>${id} の内容を、<code>Option&lt;&amp;str&gt;</code> のように書く。</td><td>独自</td></tr>`;
+  const section = (id: string) => `### ${id}\n\n${id} の説明。\n\n悪い例:\n\n\`\`\`rust\npub fn greet(name: Option<&String>) {}\n\`\`\`\n\n良い例:\n\n\`\`\`rust\npub fn greet(name: Option<&str>) {}\n\nfn main() {\n    greet(Some("Ferris"));\n}\n\`\`\`\n`;
+  return `# 大きな規約\n\n<table>\n<tr><th>分類</th><th>規約</th><th>内容</th><th>根拠</th></tr>\n${ids.map(row).join("\n")}\n</table>\n\n${ids.map(section).join("\n")}`;
+})();
+
+const changed = (before: string, after: string) => {
+  const old = new Set(before.split("\n"));
+  return after.split("\n").filter((l) => !old.has(l));
+};
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+export interface Scenario {
+  files: Record<string, string>;
+  args?: (dir: string) => string[];
+  run: (code: VSCode, step: (name: string) => void) => Promise<void>;
+}
+
+export const scenarios: Record<string, Scenario> = {
+  表の編集: {
+    files: { "sample.md": SAMPLE },
+    async run(code, step) {
+      const e = await code.open("sample.md", "サンプル");
+      step("HTML表のセルを直すと、その行だけが変わる");
+      await e.click(`cell("使わないものは消す。")`);
+      if (await e.eval(`return d.querySelector(".cm-content").innerText.includes("<td>")`)) throw new Error("生のHTMLが見えている");
+      await code.key("End");
+      await code.type("追記");
+      await code.saved("1行だけ変わる", "sample.md", (s) => same(changed(SAMPLE, s), ["<tr><td><code>unused</code></td><td>使わないものは消す。追記</td></tr>"]));
+      step("日本語入力");
+      await code.compose(["へ", "へんかん"], "変換");
+      await code.saved("確定した文字が入る", "sample.md", (s) => s.includes("追記変換</td>"));
+      step("行を足してすぐ書く");
+      await e.click(`button("↓追加")`);
+      await code.type("新しい行");
+      await code.saved("新しい行に入る", "sample.md", (s) => s.includes("<tr><th></th><td></td><td>新しい行</td></tr>"));
+      step("セルを結合する");
+      await e.click(`cell("構文エラーのない状態にする。")`);
+      await e.click(`cell("使わないものは消す。追記変換")`, SHIFT);
+      await e.click(`button("結合")`);
+      await code.saved("結合される", "sample.md", (s) => s.includes('<td rowspan="2">構文エラーのない状態にする。<br>使わないものは消す。追記変換</td>'));
+      step("Markdownの表を直し、Tabで行を足す");
+      await e.click(`cell("OSが決める")`);
+      await code.key("End");
+      await code.type(" | `x`");
+      await code.key("Tab");
+      await code.key("Tab");
+      await code.type("増えた行");
+      await code.saved("表が切れずに増える", "sample.md", (s) => s.includes("| 起点 | OSが決める \\| `x` | スケジューラの開始 |\n| 増えた行 |  |  |\n"));
+      await e.until("セルのMarkdownが整形される", `has("td code").some((c) => c.textContent === "x")`);
+      step("すべて元に戻す");
+      for (let i = 0; i < 25; i++) await code.key("z", CTRL);
+      await code.saved("最初の内容に戻る", "sample.md", (s) => s === SAMPLE);
+    },
+  },
+  本文と表の間: {
+    files: { "sample.md": SAMPLE, "docs/other.md": "# other\n", "below.md": "# below\n\n| a |\n| --- |\n| 1 |\n\n" },
+    async run(code, step) {
+      const e = await code.open("sample.md", "サンプル");
+      step("記号はカーソルのある行にだけ出る");
+      await e.click(`line("終わり")`);
+      await e.until("見出しの # が隠れる", `d.querySelector(".cm-line.h1").textContent === "サンプル"`);
+      await e.click(`line("サンプル")`);
+      await e.until("見出しの # が見える", `d.querySelector(".cm-line.h1").textContent === "# サンプル"`);
+      step("HTML表を足し、表計算から貼り付ける");
+      await e.click(`line("終わり")`);
+      await code.key("End");
+      await e.click(`button("＋HTML表")`);
+      await code.type("見出し1");
+      await code.key("Enter");
+      await e.paste(`t.setData("text/plain", "A1\\tB1\\nA2 <x>\\tB2\\nA3\\tB3")`);
+      await code.saved("足りない行が増える", "sample.md", (s) => s.endsWith("終わり。\n\n<table>\n<tr><th>見出し1</th><th></th><th></th></tr>\n<tr><td>A1</td><td>B1</td><td></td></tr>\n<tr><td>A2 &lt;x&gt;</td><td>B2</td><td></td></tr>\n<tr><td>A3</td><td>B3</td><td></td></tr>\n</table>\n"));
+      step("最後の行でEnterを押し、表の下に書く");
+      await e.click(`cell("A3")`);
+      await code.key("Enter");
+      await code.type("表の下の文");
+      await code.saved("空行で区切られる", "sample.md", (s) => /<\/table>\n\n+表の下の文/.test(s));
+      step("リンク先を候補から選ぶ");
+      await code.key("Enter");
+      await code.type("[他](");
+      await code.type("doc");
+      await e.until("候補が出る", `d.querySelector(".cm-tooltip-autocomplete")?.textContent.includes("docs/other.md")`);
+      await sleep(150);
+      await code.key("Enter");
+      await code.type(")");
+      await code.saved("相対パスが入る", "sample.md", (s) => s.includes("[他](docs/other.md)"));
+      step("画像を貼り付ける");
+      await code.key("Enter");
+      await e.paste(`const c = d.createElement("canvas"); c.width = 80; c.height = 40; c.getContext("2d").fillRect(0, 0, 80, 40); t.items.add(new w.File([await new Promise((r) => c.toBlob(r))], "a.png", { type: "image/png" }))`);
+      await e.until("記号が入る", `!!line("![](assets/")`);
+      await code.key("Enter");
+      await e.until("画像が表示される", `has(".cm-content img").some((i) => i.naturalWidth === 80)`);
+      step("表のすぐ下の空行に、日本語で書く");
+      const b = await code.open("below.md", "below");
+      await b.eval(`d.querySelector(".cm-content").focus(); w.getSelection().collapse(has(".cm-line").at(-1), 0)`);
+      await sleep(150);
+      await code.compose(["に", "にほんご"], "日本語");
+      await code.type("の文");
+      await code.saved("表に混ざらない", "below.md", (s) => /\| 1 \|\n\n+日本語の文\n*$/.test(s));
+    },
+  },
+  大きな文書: {
+    files: { "large.md": LARGE },
+    async run(code, step) {
+      const started = performance.now();
+      let e = await code.open("large.md", "大きな規約");
+      step(`開く（${Math.round(performance.now() - started)}ms）`);
+      const latency = async () => {
+        const v = await e.eval(`const v = []; for (let i = 0; i < 20; i++) { const s = w.performance.now(); d.execCommand("insertText", false, "あ"); d.activeElement.getBoundingClientRect(); v.push(w.performance.now() - s); await new Promise((r) => setTimeout(r, 20)) } return v.sort((a, b) => a - b)[10]`);
+        if (v > 50) throw new Error(`1文字の処理に ${v.toFixed(1)}ms かかった`);
+        return `${v.toFixed(1)}ms`;
+      };
+      await e.click(`cell("rule-13 の内容を、Option<&str> のように書く。")`);
+      await code.key("End");
+      step(`80行の表のセルに書く（1文字 ${await latency()}）`);
+      await code.saved("1行だけ変わる", "large.md", (s) => changed(LARGE, s).length === 1);
+      step("検索が、表の中のセルを見せる");
+      await code.key("f", CTRL);
+      await e.until("検索欄が出る", `d.activeElement.matches(".cm-textfield")`);
+      await code.type("rule-52");
+      await code.key("End");
+      await code.key("Enter");
+      await e.until("セルに印が付いて見える", `(() => { const f = d.querySelector(".found"); const b = f?.getBoundingClientRect(); return f?.textContent.includes("rule-52") && b.top > 0 && b.bottom < w.innerHeight })()`);
+      await code.key("Escape");
+      step("見出し一覧から移動する");
+      await e.click(`heading("rule-52")`);
+      const at = `(() => { const l = has(".cm-line.h").find((l) => l.textContent.includes("rule-52")); return l && Math.abs(l.getBoundingClientRect().top - d.querySelector("#root").getBoundingClientRect().top) < 60 && d.querySelector("nav [aria-current]")?.textContent.includes("rule-52") })()`;
+      await e.until("見出しが一番上に来る", at);
+      await sleep(300);
+      step(`本文に書く（1文字 ${await latency()}）`);
+      step("ソースと行き来しても、場所を保つ");
+      await sleep(300);
+      await code.key("m", CTRL | ALT);
+      await until("ソースで同じ場所が見える", () => code.eval(`[...document.querySelectorAll(".monaco-editor .view-line")].some((l) => l.textContent.replace(/\\u00a0/g, " ").startsWith("### rule-52"))`));
+      await code.key("m", CTRL | ALT);
+      e = await code.editor("rule-52");
+      await sleep(1000);
+      await e.until("戻っても同じ場所", at);
+    },
+  },
+  外部の変更と改行コード: {
+    files: { "sample.md": SAMPLE, "crlf.md": "# crlf\r\n\r\n| a | b |\r\n| --- | --- |\r\n| 1 | 2 |\r\n" },
+    async run(code, step) {
+      const e = await code.open("sample.md", "サンプル");
+      step("ほかの場所での変更を取り込む");
+      await code.write("sample.md", SAMPLE.replace("終わり。", "外から変更。"));
+      await e.until("画面に出る", `!!line("外から変更。")`);
+      step("CRLFを保つ");
+      const g = await code.open("crlf.md", "crlf");
+      await g.click(`cell("2")`);
+      await code.key("End");
+      await code.type("0");
+      await code.key("Tab");
+      await code.type("n");
+      await code.saved("CRLFのまま変わる", "crlf.md", (s) => s === "# crlf\r\n\r\n| a | b |\r\n| --- | --- |\r\n| 1 | 20 |\r\n| n |  |\r\n");
+    },
+  },
+  差分: {
+    files: { "old.md": SAMPLE, "new.md": SAMPLE.replace("OSが決める", "OSが起動時に決める") },
+    args: (dir) => ["--diff", `${dir}/old.md`, `${dir}/new.md`],
+    async run(code, step) {
+      step("最初はテキストの差分");
+      await until("差分が開く", () => code.eval(`!!document.querySelector(".monaco-diff-editor")`), 20_000);
+      step("ボタンで整形した差分に切り替わる");
+      await code.action("整形した差分を表示");
+      await until("テキストの差分が消える", () => code.eval(`!document.querySelector(".monaco-diff-editor") && !!document.querySelector("iframe")`));
+    },
+  },
+};
