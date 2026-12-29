@@ -100,8 +100,11 @@ function build(view: EditorView): DecorationSet {
           if (parent && !touches(parent.from, parent.to)) out.push(hide.range(node.from, node.to));
         } else if (name === "StrongEmphasis") out.push(mark("strong").range(node.from, node.to));
         else if (name === "Emphasis") out.push(mark("em").range(node.from, node.to));
-        else if (name === "Strikethrough") out.push(mark("del").range(node.from, node.to));
-        else if (name === "InlineCode") out.push(mark("code").range(node.from, node.to));
+        else if (name === "Strikethrough") {
+          // 記号の「~~」にも線を引くと、記号が読めなくなる。
+          const [open, close] = node.node.getChildren("StrikethroughMark");
+          if (close && open.to < close.from) out.push(mark("del").range(open.to, close.from));
+        } else if (name === "InlineCode") out.push(mark("code").range(node.from, node.to));
         else if (name === "Image") {
           const url = node.node.getChild("URL");
           if (url && !touches(node.from, node.to)) {

@@ -115,6 +115,9 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 const svg = (width: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20"><rect width="100%" height="100%" fill="green"/></svg>`;
 
+/** 画像の保存先を聞く欄の中身。出ていなければ null。 */
+const SAVE_AS = `(() => { const q = document.querySelector(".quick-input-widget"); return q && q.style.display !== "none" ? q.querySelector("input:not([type=checkbox])").value : null; })()`;
+
 export interface Scenario {
   files: Record<string, string>;
   args?: (dir: string) => string[];
@@ -244,6 +247,8 @@ export const scenarios: Record<string, Scenario> = {
       step("画像を貼り付ける");
       await code.key("Enter");
       await e.paste(`const c = d.createElement("canvas"); c.width = 80; c.height = 40; c.getContext("2d").fillRect(0, 0, 80, 40); t.items.add(new w.File([await new Promise((r) => c.toBlob(r))], "a.png", { type: "image/png" }))`);
+      await until("保存先を聞く", () => code.eval(SAVE_AS).then((v) => v === "assets/a.png"));
+      await code.key("Enter");
       await e.until("記号が入る", `!!line("![](assets/")`);
       await code.key("Enter");
       await e.until("画像が表示される", `has(".cm-content img").some((i) => i.naturalWidth === 80)`);
@@ -254,6 +259,51 @@ export const scenarios: Record<string, Scenario> = {
       await code.compose(["に", "にほんご"], "日本語");
       await code.type("の文");
       await code.saved("表に混ざらない", "below.md", (s) => /\| 1 \|\n\n+日本語の文\n*$/.test(s));
+    },
+  },
+  画像の保存先: {
+    files: {
+      "shot.md": "# 保存先\n\nここ\n",
+      "docs/rule.md": "# 決まり\n\nここ\n",
+      ".vscode/settings.json": JSON.stringify({ "markdown.copyFiles.destination": { "/docs/*.md": "/pictures/${documentBaseName}/" } }),
+    },
+    async run(code, step) {
+      const paste = `const c = d.createElement("canvas"); c.width = 80; c.height = 40; t.items.add(new w.File([await new Promise((r) => c.toBlob(r))], "image.png", { type: "image/png" }))`;
+      const asked = (name: string, pattern: RegExp) => until(name, () => code.eval<string | null>(SAVE_AS).then((v) => pattern.test(v ?? "")));
+      const e = await code.open("shot.md", "保存先");
+      await e.click(`line("ここ")`);
+      await code.key("End");
+      step("名前だけを打ち替えて保存する");
+      await e.paste(paste);
+      await asked("日時の名前が入っている", /^assets\/\d{8}-\d{6}\.png$/);
+      await code.type("配線 図");
+      await asked("名前の所だけが変わる", /^assets\/配線 図\.png$/);
+      await code.key("Enter");
+      await e.until("記号が入る", `!!line("![](assets/配線%20図.png)")`);
+      await code.type("の続き");
+      await code.saved("続けて書ける", "shot.md", (s) => s.includes("ここ![](assets/配線%20図.png)の続き\n"));
+      await e.click(`line("保存先")`);
+      await e.until("画像になる", `has(".cm-content img").some((i) => i.naturalWidth === 80)`);
+      step("同じ名前では保存できず、Escで取りやめる");
+      await e.click(`line("保存先")`);
+      await e.paste(paste);
+      await asked("もう一度聞く", /^assets\/\d/);
+      await code.type("配線 図");
+      await until("理由が出る", () => code.eval(`document.querySelector(".quick-input-widget")?.textContent.includes("同じ名前のファイルがあります")`));
+      await code.key("Escape");
+      await until("閉じる", () => code.eval(SAVE_AS).then((v) => v === null));
+      await code.key("End");
+      await code.type("だけ");
+      await code.saved("文書はそのまま、続けて書ける", "shot.md", (s) => s.startsWith("# 保存先だけ\n\nここ![](assets/配線%20図.png)の続き\n"));
+      step("VS Codeの設定に書いた場所に保存する");
+      await code.eval(`[...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].find((r) => r.textContent.trim() === "docs").click()`);
+      const r = await code.open("rule.md", "決まり");
+      await r.click(`line("ここ")`);
+      await r.paste(paste);
+      await asked("設定の場所が入っている", /^\.\.\/pictures\/rule\/\d{8}-\d{6}\.png$/);
+      await code.key("Enter");
+      await r.click(`line("決まり")`);
+      await r.until("表示される", `has(".cm-content img").some((i) => i.naturalWidth === 80)`);
     },
   },
   大きな文書: {
@@ -396,6 +446,11 @@ export const scenarios: Record<string, Scenario> = {
       await e.until("行の書式は押せない", `button("箇条書き").disabled && !button("太字").disabled`);
       await e.click(`line("最後")`);
       await e.until("消える", `${bar}.hidden`);
+      step("取り消し線は、記号には重ならない");
+      await pick("最後", "最後");
+      await sleep(100);
+      await e.click(`button("取り消し線")`);
+      await e.until("文字にだけ線が付く", `line("最後").textContent === "~~最後~~" && has(".del").map((x) => x.textContent).join() === "最後"`);
     },
   },
   検索と置換: {

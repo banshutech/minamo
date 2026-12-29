@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { type Colors, pickColors, readRules } from "./colors";
 import { listFiles, missingLinks, openLink } from "./links";
 import type { FromHost, ToHost } from "./protocol";
+import { saveImage } from "./saveimage";
 import { minimalReplace } from "./table";
 import { applyWire } from "./webview/sync";
 
@@ -94,6 +95,11 @@ class Provider implements vscode.CustomTextEditorProvider {
       checking = setTimeout(() => void showMissing().catch((e: unknown) => console.error(e)), delay);
     };
 
+    const closed = new vscode.CancellationTokenSource();
+    const report = (e: unknown) => {
+      console.error(e);
+      void vscode.window.showErrorMessage(`Minamo: ${e instanceof Error ? e.message : String(e)}`);
+    };
     const handle = async (m: ToHost) => {
       switch (m.type) {
         case "ready": {
@@ -122,8 +128,9 @@ class Provider implements vscode.CustomTextEditorProvider {
             else pendingJump = { key: target.toString(), id };
           });
         case "image":
-          await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(folder, m.folder, m.name), Buffer.from(m.base64, "base64"));
-          return post({ type: "image", markdown: `![](${m.folder}${m.name})` });
+          // 名前を聞いている間も、ほかの編集や保存を止めない。
+          void saveImage(doc, m, closed.token).then((markdown) => markdown !== undefined && post({ type: "image", markdown }), report);
+          return;
       }
     };
 
@@ -131,10 +138,7 @@ class Provider implements vscode.CustomTextEditorProvider {
     let queue: Promise<unknown> = Promise.resolve();
     const subscriptions = [
       web.onDidReceiveMessage((m: ToHost) => {
-        queue = queue.then(() => handle(m)).catch((e: unknown) => {
-          console.error(e);
-          void vscode.window.showErrorMessage(`Minamo: ${e instanceof Error ? e.message : String(e)}`);
-        });
+        queue = queue.then(() => handle(m)).catch(report);
       }),
       vscode.workspace.onDidChangeTextDocument((e) => {
         if (e.document !== doc || e.contentChanges.length === 0) return;
@@ -146,6 +150,8 @@ class Provider implements vscode.CustomTextEditorProvider {
     ];
     panel.onDidDispose(() => {
       clearTimeout(checking);
+      closed.cancel();
+      closed.dispose();
       if (editors.get(key) === post) editors.delete(key);
       for (const s of subscriptions) s.dispose();
     });

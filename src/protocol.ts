@@ -21,4 +21,4 @@ export type ToHost =
   | { type: "save" }
   | { type: "line"; line: number }
   | { type: "link"; href: string }
-  | { type: "image"; name: string; base64: string; folder: string };
+  | { type: "image"; /** 文書の中の、ほかの画像のフォルダ。 */ folder?: string; /** 元のファイル名。 */ name?: string; extension: string; base64: string };
