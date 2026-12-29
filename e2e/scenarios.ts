@@ -813,6 +813,60 @@ export const scenarios: Record<string, Scenario> = {
       await e.until('すべて消える', `!has(".changed").length`);
     },
   },
+  選んだ文字にURLを貼る: {
+    files: {
+      'url.md':
+        '# URL\n\n公式サイトを見る\n\n`コード`\n\n[済み](a.md)\n\n| 表 |\n| --- |\n| 記号の表 |\n\n<table>\n<tr><td>HTMLの表</td></tr>\n</table>\n\n最後\n',
+      'a.md': '# a\n',
+    },
+    async run(code, step) {
+      const e = await code.open('url.md', 'URL');
+      const paste = `t.setData("text/plain", "https://example.com/a_(b)")`;
+      const link = 'https://example.com/a_%28b%29';
+      const pick = async (find: string, text: string) => {
+        await e.click(find);
+        await e.eval(
+          `const walk = d.createTreeWalker(${find}, 4); let n; while ((n = walk.nextNode()) && !n.data.includes("${text}")); const at = n.data.indexOf("${text}"); w.getSelection().setBaseAndExtent(n, at, n, at + ${text.length})`,
+        );
+        await sleep(100);
+      };
+      step('本文の文字がリンクになる');
+      await pick(`line("公式サイト")`, '公式サイト');
+      await e.paste(paste);
+      await code.type('で');
+      await code.saved('リンクになり、続けて書ける', 'url.md', (s) =>
+        s.includes(`\n[公式サイト](${link})でを見る\n`),
+      );
+      step('URLで始まる文章は、文字のまま');
+      await pick(`line("を見る")`, '見る');
+      await e.paste(`t.setData("text/plain", "https://example.com を開く")`);
+      await code.saved('文字のまま', 'url.md', (s) =>
+        s.includes('でをhttps://example.com を開く\n'),
+      );
+      step('表のセルでも、それぞれの書き方のリンクになる');
+      await pick(`cell("記号の表")`, '記号');
+      await e.paste(paste);
+      await code.saved('Markdownの表', 'url.md', (s) => s.includes(`| [記号](${link})の表 |`));
+      await pick(`cell("HTMLの表")`, 'HTML');
+      await e.paste(paste);
+      await code.saved('HTML表', 'url.md', (s) =>
+        s.includes(`<td><a href="${link}">HTML</a>の表</td>`),
+      );
+      step('コードの中と、選んでいないときは、文字のまま');
+      await pick(`line("コード")`, 'コード');
+      await e.paste(paste);
+      await e.click(`line("最後")`);
+      await code.key('End');
+      await e.paste(paste);
+      await code.saved(
+        '文字のまま',
+        'url.md',
+        (s) =>
+          s.includes('\n`https://example.com/a_(b)`\n') &&
+          s.endsWith('最後https://example.com/a_(b)\n'),
+      );
+    },
+  },
   貼り付けの変換: {
     files: { 'paste.md': '# 貼り付け\n\n段落\n\n最後\n' },
     async run(code, step) {

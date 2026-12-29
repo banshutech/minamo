@@ -1,3 +1,4 @@
+import { pastedUrl } from '../url';
 import { canMove, type Move, type Op, type Rect } from '../table';
 import { ask, type Choice, notify } from './dialogs';
 import { drawFormulas, undrawn } from './draw';
@@ -521,6 +522,29 @@ export class Grid {
     e.clipboardData!.setData('text/html', `<table>${html.join('')}</table>`);
   }
 
+  private linkSelection(el: CellEl, url: string): boolean {
+    const selection = getSelection();
+    if (!selection?.rangeCount || selection.isCollapsed) return false;
+    const range = selection.getRangeAt(0);
+    const text = range.toString();
+    const { commonAncestorContainer: around } = range;
+    if (!el.contains(around) || !text.trim() || pastedUrl(text)) return false;
+    const { marks } = this.format;
+    if (marks) {
+      if (/[[\]\n]/.test(text)) return false;
+      insertAtCaret(document.createTextNode(`[${text}](${url})`));
+    } else {
+      const parent = around instanceof Element ? around : around.parentElement;
+      if (parent?.closest('a') || range.cloneContents().querySelector('a')) return false;
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.append(range.extractContents());
+      insertAtCaret(link);
+    }
+    this.commit(el);
+    return true;
+  }
+
   private paste(el: CellEl, text: string) {
     const fromSpreadsheet = text.includes('\t');
     if (fromSpreadsheet) {
@@ -537,6 +561,8 @@ export class Grid {
       );
       return;
     }
+    const url = pastedUrl(text);
+    if (url && this.linkSelection(el, url)) return;
     const box = document.createDocumentFragment();
     text.split('\n').forEach((l, i) => {
       if (i > 0) box.append(this.format.lineBreak());

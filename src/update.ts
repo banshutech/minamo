@@ -23,7 +23,7 @@ export function offerReload({ extension }: vscode.ExtensionContext): vscode.Disp
     }
     asking = true;
     const answer = await vscode.window.showInformationMessage(
-      `Minamo ${now.version} が入りました。再読み込みすると切り替わります。`,
+      '新しい Minamo が入りました。再読み込みすると切り替わります。',
       RELOAD,
     );
     asking = false;

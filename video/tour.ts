@@ -36,6 +36,8 @@ const LINKS = `# 旅の記録
 
 泊まる所は
 
+公式サイトも見る
+
 着いた日の写真
 
 次の日
@@ -221,6 +223,12 @@ export const scenes: Record<string, Scene> = {
       await code.key('Enter');
       await recorder.write(')');
       await sleep(400);
+      await recorder.say('文字を選んでURLを貼ると、リンクになります');
+      await e.click(`line("公式サイトも見る")`);
+      await e.eval(pick('公式サイトも見る', '公式サイト'));
+      await sleep(700);
+      await e.paste(`t.setData("text/plain", "https://example.com/kyoto")`);
+      await sleep(1200);
       await recorder.say('画像を貼ると、保存する場所と名前を聞きます');
       await e.click(`line("着いた日の写真")`);
       await code.key('End');
@@ -236,7 +244,12 @@ export const scenes: Record<string, Scene> = {
       await e.click(`line("次の日")`);
       await e.until('画像になる', `has(".cm-content img").some((i) => i.naturalWidth === 420)`);
       await sleep(900);
-      await code.saved('保存される', '記録.md', (s) => s.includes('[この宿](hotel.md)'));
+      await code.saved(
+        '保存される',
+        '記録.md',
+        (s) =>
+          s.includes('[この宿](hotel.md)') && s.includes('[公式サイト](https://example.com/kyoto)'),
+      );
       await recorder.say('Ctrl+クリックで、リンク先を開きます');
       await e.click(`has("[data-href]").find((l) => l.textContent === "この宿")`, CTRL);
       await code.editor('駅から歩いて');

@@ -24,7 +24,7 @@ import { linkCompletion } from './links';
 import { live, reloadImages } from './live';
 import { outline } from './outline';
 import { keepFocus } from './refocus';
-import { pasteHtml } from './paste';
+import { pasteHtml, pasteUrl } from './paste';
 import { findFromCell, finding, openFind } from './search';
 import { Sync } from './sync';
 import { structure, tables } from './tables';
@@ -74,7 +74,12 @@ const editing: Extension = [
   drawSelection(),
   EditorView.lineWrapping,
   indentUnit.of('  '),
-  markdown({ base: commonmarkLanguage, extensions, codeLanguages: languages }),
+  markdown({
+    base: commonmarkLanguage,
+    extensions,
+    codeLanguages: languages,
+    pasteURLAsLink: false,
+  }),
   finding,
   theme,
   tables,
@@ -95,7 +100,8 @@ const editing: Extension = [
     indentWithTab,
   ]),
   EditorView.domEventHandlers({
-    paste: (e, v) => pasteHtml(v, e.clipboardData) || addImage(v, e.clipboardData),
+    paste: (e, v) =>
+      pasteUrl(v, e.clipboardData) || pasteHtml(v, e.clipboardData) || addImage(v, e.clipboardData),
     drop(e, v) {
       const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
       if (!addImage(v, e.dataTransfer)) return false;
