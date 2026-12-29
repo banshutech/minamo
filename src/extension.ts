@@ -4,6 +4,7 @@ import { listFiles, missingLinks, openLink } from './links';
 import type { FromHost, ToHost } from './protocol';
 import { saveImage } from './saveimage';
 import { minimalReplace } from './table';
+import { offerReload } from './update';
 import { applyWire } from './webview/sync';
 
 const EDITOR = 'minamo.editor';
@@ -23,6 +24,7 @@ export function activate(context: vscode.ExtensionContext): void {
     true,
   );
   context.subscriptions.push(
+    offerReload(context),
     images,
     images.onDidChange(() => {
       for (const post of editors.values()) post({ type: 'imagesChanged' });
