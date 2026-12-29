@@ -2,7 +2,9 @@
 
 表もその場で直せる、VS CodeのMarkdownエディタです。カーソルを置いた所だけ、Markdownの記号が見えます。
 
-![画面](images/screenshot.png)
+[![使い方の動画を見る](images/screenshot.png)](https://banshutech.github.io/minamo/)
+
+画面を押すと、使い方の動画が開きます。
 
 - HTML表もMarkdownの表も、セルを直接編集できます。セルの結合や、行と列の移動もできます。
 - 数式とmermaidの図は、描いた形で表示します。draw.ioの図は横に開いて直せます。
@@ -15,8 +17,8 @@
 
 ```sh
 bun install
-repo-check
-bun run e2e      # 本物のVS Codeを開いて操作する。後ろに名前の一部を書くと、それだけ
+bun run check    # コミットの前に。repo-check と、本物のVS Codeを動かすテスト
+bun run demo     # 使い方の動画を demo/ に作る。ffmpeg を使う
 bun run package  # .vsix を作る
 ```
 

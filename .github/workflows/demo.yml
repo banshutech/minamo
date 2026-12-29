@@ -1,0 +1,53 @@
+name: 使い方の動画
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: 録画に使う道具
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg fonts-noto-cjk xauth xvfb
+      - name: VS Code
+        run: |
+          curl --fail --silent --show-error --location https://update.code.visualstudio.com/latest/linux-x64/stable | tar --extract --gzip --directory "$RUNNER_TEMP"
+          echo "VSCODE_PATH=$RUNNER_TEMP/VSCode-linux-x64/code" >> "$GITHUB_ENV"
+      - run: xvfb-run --auto-servernum bun run demo
+      - name: 失敗したときの画面
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: /tmp/minamo-e2e-*.png
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: demo
+
+  publish:
+    needs: record
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      pages: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5

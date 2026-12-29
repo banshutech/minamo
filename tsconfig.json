@@ -23,6 +23,8 @@
     "src",
     "test",
     "e2e",
+    "video",
+    "vscode-driver",
     "build.ts"
   ]
 }

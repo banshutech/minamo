@@ -1,4 +1,4 @@
-import { ALT, CTRL, SHIFT, sleep, until, VSCode } from './vscode';
+import { ALT, CTRL, SHIFT, sleep, until, VSCode } from '../vscode-driver/vscode';
 
 const SAMPLE = `# サンプル
 
@@ -288,7 +288,7 @@ export const scenarios: Record<string, Scenario> = {
       );
       await until('保存先を聞く', () => code.eval(SAVE_AS).then((v) => v === 'assets/a.png'));
       await code.key('Enter');
-      await e.until('記号が入る', `!!line("![](assets/")`);
+      await code.saved('記号が入る', 'sample.md', (s) => s.includes('\n![](assets/a.png)'));
       await code.key('Enter');
       await e.until(
         '画像が表示される',
@@ -880,6 +880,7 @@ export const scenarios: Record<string, Scenario> = {
     args: (dir) => ['--diff', `${dir}/old.md`, `${dir}/new.md`],
     async run(code, step) {
       step('最初はテキストの差分');
+      await code.extensionsReady();
       await until(
         '差分が開く',
         () => code.eval(`!!document.querySelector(".monaco-diff-editor")`),

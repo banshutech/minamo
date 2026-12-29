@@ -37,8 +37,16 @@ export async function until<T>(
   }
 }
 
+interface Frame {
+  data: string;
+  sessionId: number;
+  metadata: { timestamp: number };
+}
+
 interface Reply {
   id: number;
+  method?: string;
+  params?: unknown;
   result?: {
     data?: string;
     result?: { value?: unknown };
@@ -52,7 +60,7 @@ interface Page {
   webSocketDebuggerUrl: string;
 }
 
-interface Point {
+export interface Point {
   x: number;
   y: number;
 }
@@ -60,9 +68,11 @@ interface Point {
 class Target {
   private id = 0;
   private readonly waiting = new Map<number, (m: Reply) => void>();
+  onEvent: (method: string, params: unknown) => void = () => {};
   private constructor(private readonly ws: WebSocket) {
     ws.onmessage = (e) => {
       const m = JSON.parse(String(e.data)) as Reply;
+      if (m.method) this.onEvent(m.method, m.params);
       this.waiting.get(m.id)?.(m);
       this.waiting.delete(m.id);
     };
@@ -173,7 +183,12 @@ export class Editor {
   }
 }
 
+const keepFocused = (target: Target) =>
+  target.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+
 export class VSCode {
+  showPointer: (point: Point, pressed: boolean) => Promise<void> = async () => {};
+
   private constructor(
     readonly dir: string,
     private readonly port: number,
@@ -197,6 +212,7 @@ export class VSCode {
         'workbench.secondarySideBar.defaultVisibility': 'hidden',
         'chat.disableAIFeatures': true,
         'window.restoreWindows': 'none',
+        'workbench.hover.delay': 600_000,
       }),
     );
     for (const [name, text] of Object.entries(files)) await Bun.write(join(dir, 'ws', name), text);
@@ -214,6 +230,7 @@ export class VSCode {
         `--remote-debugging-port=${port}`,
         '--disable-backgrounding-occluded-windows',
         '--disable-renderer-backgrounding',
+        ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
         '--new-window',
         '--skip-welcome',
         '--skip-release-notes',
@@ -228,6 +245,7 @@ export class VSCode {
       40_000,
     );
     const page = await Target.connect(found.webSocketDebuggerUrl);
+    await keepFocused(page);
     const code = new VSCode(dir, port, page);
     await until(
       'ファイル一覧の表示',
@@ -283,7 +301,10 @@ export class VSCode {
               `return d.visibilityState === "visible" && !!d.querySelector(".cm-content")?.innerText.includes(${JSON.stringify(text)})`,
             )
             .catch(() => false);
-          if (ok) return e;
+          if (ok) {
+            await keepFocused(target);
+            return e;
+          }
           target.close();
         }
         return undefined;
@@ -292,12 +313,13 @@ export class VSCode {
     );
   }
 
-  mouse(
+  async mouse(
     type: 'mouseMoved' | 'mousePressed' | 'mouseReleased',
     x: number,
     y: number,
     buttons = 0,
   ): Promise<Reply> {
+    await this.showPointer({ x, y }, type === 'mousePressed');
     return this.page.send('Input.dispatchMouseEvent', {
       type,
       x,
@@ -310,6 +332,7 @@ export class VSCode {
   async click(x: number, y: number, modifiers = 0): Promise<void> {
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
       const idle = type === 'mouseMoved';
+      await this.showPointer({ x, y }, type === 'mousePressed');
       await this.page.send('Input.dispatchMouseEvent', {
         type,
         x,
@@ -374,6 +397,41 @@ export class VSCode {
       return settled && now;
     });
     await this.click(box.x, box.y);
+  }
+  extensionsReady(): Promise<unknown> {
+    const logs = new Bun.Glob('user/logs/**/exthost.log');
+    return until(
+      '拡張機能の準備',
+      async () => {
+        for (const log of logs.scanSync(this.dir)) {
+          const text = await Bun.file(join(this.dir, log)).text();
+          if (text.includes('Eager extensions activated')) return true;
+        }
+        return false;
+      },
+      40_000,
+    );
+  }
+
+  async screencast(
+    size: { width: number; height: number },
+    onFrame: (seconds: number, jpeg: Buffer) => void,
+  ): Promise<() => Promise<void>> {
+    await this.page.send('Emulation.setDeviceMetricsOverride', {
+      ...size,
+      deviceScaleFactor: 0,
+      mobile: false,
+    });
+    this.page.onEvent = (method, params) => {
+      if (method !== 'Page.screencastFrame') return;
+      const { data, sessionId, metadata } = params as Frame;
+      void this.page.send('Page.screencastFrameAck', { sessionId });
+      onFrame(metadata.timestamp, Buffer.from(data, 'base64'));
+    };
+    await this.page.send('Page.startScreencast', { format: 'jpeg', quality: 90 });
+    return async () => {
+      await this.page.send('Page.stopScreencast');
+    };
   }
   async screenshot(path: string): Promise<void> {
     const { result } = await this.page.send('Page.captureScreenshot', { format: 'png' });
