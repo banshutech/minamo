@@ -1,22 +1,25 @@
-// リンクの行き先を調べ、開く。
-import { posix } from "node:path";
-import * as vscode from "vscode";
-import { findAnchor } from "./anchor";
-import { linksIn, scan } from "./document";
+import { posix } from 'node:path';
+import * as vscode from 'vscode';
+import { findAnchor } from './anchor';
+import { linksIn, scan } from './document';
 
 interface Target {
   uri: vscode.Uri;
-  /** # より後ろ。 */
   fragment: string;
 }
 
-/** 文書から見たリンクの行き先。外部のURLなら undefined。 */
 function resolve(from: vscode.Uri, href: string): Target | undefined {
   if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) return undefined;
-  const [path, fragment = ""] = href.split("#").map(decode);
+  const [path, fragment = ''] = href.split('#').map(decode);
   const root = vscode.workspace.getWorkspaceFolder(from)?.uri;
   if (!path) return { uri: from, fragment };
-  return { uri: path.startsWith("/") && root ? vscode.Uri.joinPath(root, path) : vscode.Uri.joinPath(from, "..", path), fragment };
+  return {
+    uri:
+      path.startsWith('/') && root
+        ? vscode.Uri.joinPath(root, path)
+        : vscode.Uri.joinPath(from, '..', path),
+    fragment,
+  };
 }
 
 function decode(s: string) {
@@ -27,17 +30,24 @@ function decode(s: string) {
   }
 }
 
-export const isMarkdown = (uri: vscode.Uri) => /\.(md|markdown)$/i.test(uri.path);
+export const isMarkdown = (uri: vscode.Uri): boolean => /\.(md|markdown)$/i.test(uri.path);
 
-const lf = (s: string) => s.replace(/\r\n/g, "\n");
-const exists = (uri: vscode.Uri) => vscode.workspace.fs.stat(uri).then((s) => s, () => undefined);
+const lf = (s: string) => s.replace(/\r\n/g, '\n');
+const exists = (uri: vscode.Uri) =>
+  vscode.workspace.fs.stat(uri).then(
+    (s) => s,
+    () => undefined,
+  );
 
-/** 行き先のファイルや見出しがないリンク。 */
 export async function missingLinks(from: vscode.Uri, text: string): Promise<string[]> {
   const texts = new Map([[from.toString(), Promise.resolve(text)]]);
   const read = (uri: vscode.Uri) => {
     const key = uri.toString();
-    const known = texts.get(key) ?? Promise.resolve(vscode.workspace.fs.readFile(uri)).then((b) => lf(new TextDecoder().decode(b)));
+    const known =
+      texts.get(key) ??
+      Promise.resolve(vscode.workspace.fs.readFile(uri)).then((b) =>
+        lf(new TextDecoder().decode(b)),
+      );
     texts.set(key, known);
     return known;
   };
@@ -54,19 +64,23 @@ export async function missingLinks(from: vscode.Uri, text: string): Promise<stri
   return links.filter((_, i) => missing[i]);
 }
 
-/** column にある文書を隠さずに uri を開く列。すでに横で開いていればそこ、なければ隣の列。 */
 function columnBeside(uri: vscode.Uri, column: vscode.ViewColumn): vscode.ViewColumn {
   const { all } = vscode.window.tabGroups;
   const others = all.filter((g) => g.viewColumn !== column);
-  const shows = (t: vscode.Tab) => (t.input instanceof vscode.TabInputCustom || t.input instanceof vscode.TabInputText) && t.input.uri.toString() === uri.toString();
+  const shows = (t: vscode.Tab) =>
+    (t.input instanceof vscode.TabInputCustom || t.input instanceof vscode.TabInputText) &&
+    t.input.uri.toString() === uri.toString();
   const opened = others.find((g) => g.tabs.some(shows));
   if (opened) return opened.viewColumn;
-  // 右端の列にいるときは、列を増やさずに左の列を使う。
   return others.length && column === all.length ? column - 1 : column + 1;
 }
 
-/** リンクを開く。Markdownの見出しへのリンクは、jump に移動を任せる。 */
-export async function openLink(from: vscode.Uri, column: vscode.ViewColumn, href: string, jump: (target: vscode.Uri, anchor: string) => void) {
+export async function openLink(
+  from: vscode.Uri,
+  column: vscode.ViewColumn,
+  href: string,
+  jump: (target: vscode.Uri, anchor: string) => void,
+): Promise<void> {
   const target = resolve(from, href);
   if (!target) {
     await vscode.env.openExternal(vscode.Uri.parse(href));
@@ -75,25 +89,35 @@ export async function openLink(from: vscode.Uri, column: vscode.ViewColumn, href
   const { uri, fragment } = target;
   const stat = await exists(uri);
   if (!stat) void vscode.window.showWarningMessage(`リンク先が見つかりません: ${href}`);
-  else if (stat.type & vscode.FileType.Directory) await vscode.commands.executeCommand("revealInExplorer", uri);
-  else if (fragment && isMarkdown(uri)) {
+  else if (stat.type & vscode.FileType.Directory) {
+    await vscode.commands.executeCommand('revealInExplorer', uri);
+  } else if (fragment && isMarkdown(uri)) {
     jump(uri, fragment);
-    await vscode.commands.executeCommand("vscode.open", uri, { viewColumn: column });
-  } else if (/\.(drawio|dio)(\.(svg|png))?$/i.test(uri.path)) await vscode.commands.executeCommand("vscode.open", uri, { viewColumn: columnBeside(uri, column) });
-  else await vscode.commands.executeCommand("vscode.open", fragment ? uri.with({ fragment }) : uri, { viewColumn: column });
+    await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: column });
+  } else if (/\.(drawio|dio)(\.(svg|png))?$/i.test(uri.path)) {
+    await vscode.commands.executeCommand('vscode.open', uri, {
+      viewColumn: columnBeside(uri, column),
+    });
+  } else {
+    await vscode.commands.executeCommand('vscode.open', fragment ? uri.with({ fragment }) : uri, {
+      viewColumn: column,
+    });
+  }
 }
 
-/** ワークスペースのファイル。文書から見た相対パスを、近い順に並べる。 */
 export async function listFiles(from: vscode.Uri): Promise<string[]> {
   const root = vscode.workspace.getWorkspaceFolder(from);
   if (!root) return [];
-  const found = await vscode.workspace.findFiles(new vscode.RelativePattern(root, "**/*"), "**/{node_modules,target,dist,.git}/**", 5000);
-  // 同じ場所でも、ドライブ文字の大文字と小文字が違うことがある。
-  const pathOf = (u: vscode.Uri) => u.path.replace(/^\/[A-Z]:/, (d) => d.toLowerCase());
-  const self = pathOf(from);
+  const found = await vscode.workspace.findFiles(
+    new vscode.RelativePattern(root, '**/*'),
+    '**/{node_modules,target,dist,.git}/**',
+    5000,
+  );
+  const lowerDrive = (u: vscode.Uri) => u.path.replace(/^\/[A-Z]:/, (d) => d.toLowerCase());
+  const self = lowerDrive(from);
   return found
-    .map(pathOf)
+    .map(lowerDrive)
     .filter((p) => p !== self)
     .map((p) => posix.relative(posix.dirname(self), p))
-    .sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b));
+    .sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
 }

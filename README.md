@@ -16,7 +16,7 @@
 ```sh
 bun install
 repo-check
-bun run e2e      # 本物のVS Codeを開いて操作する
+bun run e2e      # 本物のVS Codeを開いて操作する。後ろに名前の一部を書くと、それだけ
 bun run package  # .vsix を作る
 ```
 

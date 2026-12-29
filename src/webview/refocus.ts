@@ -1,9 +1,5 @@
-// 別の窓やVS Codeのほかの場所から戻ったときに、書いていた場所へカーソルを戻す。
-// 画面の外にフォーカスが移ると、ブラウザーはカーソルのあった要素を忘れるため。
-
 interface Place {
   element: HTMLElement;
-  /** 要素の先頭から数えた、カーソルまでの文字数。 */
   offset: number | undefined;
 }
 
@@ -31,15 +27,19 @@ function putCaret(element: HTMLElement, offset: number) {
   }
 }
 
-/** content は本文。本文のカーソルはエディタが自分で覚えているので、フォーカスだけを戻す。 */
-export function keepFocus(content: () => HTMLElement | undefined) {
-  document.addEventListener("focusout", ({ target }) => {
-    if (target instanceof HTMLElement) left = { element: target, offset: target === content() ? undefined : caretIn(target) };
-  }, true);
-  document.addEventListener("focusin", () => (left = undefined), true);
-  // 画面の外へ移ったときだけ、focusout のすぐあとに起きる。
-  window.addEventListener("blur", () => (resume = left));
-  window.addEventListener("focus", () => {
+export function keepFocus(content: () => HTMLElement | undefined): void {
+  document.addEventListener(
+    'focusout',
+    ({ target }) => {
+      if (target instanceof HTMLElement) {
+        left = { element: target, offset: target === content() ? undefined : caretIn(target) };
+      }
+    },
+    true,
+  );
+  document.addEventListener('focusin', () => (left = undefined), true);
+  window.addEventListener('blur', () => (resume = left));
+  window.addEventListener('focus', () => {
     const place = resume;
     resume = undefined;
     if (!place?.element.isConnected || document.activeElement !== document.body) return;

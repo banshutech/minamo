@@ -1,61 +1,92 @@
-// 記号を隠して仕上がりに近い見た目にする。カーソルのある所だけ、元のMarkdownを見せる。
-import { syntaxTree } from "@codemirror/language";
-import type { SyntaxNode } from "@lezer/common";
-import { type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
-import { texOf } from "../math";
-import { draw } from "./draw";
-import { drawings } from "./drawings";
-import { structure } from "./tables";
+import { syntaxTree } from '@codemirror/language';
+import type { SyntaxNode } from '@lezer/common';
+import { type Extension, type Range, StateEffect, StateField } from '@codemirror/state';
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+  WidgetType,
+} from '@codemirror/view';
+import { texOf } from '../math';
+import { draw } from './draw';
+import { drawings } from './drawings';
+import { structure } from './tables';
 
 class Checkbox extends WidgetType {
-  constructor(readonly on: boolean) { super(); }
-  eq(o: Checkbox) { return o.on === this.on; }
+  constructor(readonly on: boolean) {
+    super();
+  }
+  eq(o: Checkbox) {
+    return o.on === this.on;
+  }
   toDOM(view: EditorView) {
-    const el = document.createElement("input");
-    el.type = "checkbox";
+    const el = document.createElement('input');
+    el.type = 'checkbox';
     el.checked = this.on;
-    el.addEventListener("mousedown", (e) => {
+    el.addEventListener('mousedown', (e) => {
       e.preventDefault();
       const from = view.posAtDOM(el);
-      view.dispatch({ changes: { from, to: from + 3, insert: this.on ? "[ ]" : "[x]" }, userEvent: "input" });
+      view.dispatch({
+        changes: { from, to: from + 3, insert: this.on ? '[ ]' : '[x]' },
+        userEvent: 'input',
+      });
     });
-    el.addEventListener("click", (e) => e.preventDefault());
+    el.addEventListener('click', (e) => e.preventDefault());
     return el;
   }
-  ignoreEvent() { return true; }
+  ignoreEvent() {
+    return true;
+  }
 }
 
 class Picture extends WidgetType {
-  constructor(readonly src: string, readonly alt: string, readonly version: number) { super(); }
-  eq(o: Picture) { return o.src === this.src && o.alt === this.alt && o.version === this.version; }
+  constructor(
+    readonly src: string,
+    readonly alt: string,
+    readonly version: number,
+  ) {
+    super();
+  }
+  eq(o: Picture) {
+    return o.src === this.src && o.alt === this.alt && o.version === this.version;
+  }
   toDOM(view: EditorView) {
-    const img = document.createElement("img");
+    const img = document.createElement('img');
     img.alt = this.alt;
     img.title = `${this.alt || this.src}（Ctrl+クリックで開く）`;
     img.dataset.href = this.src;
-    img.addEventListener("load", () => view.requestMeasure());
-    // 同じURLのままだと、直す前の画像が表示され続ける。
-    img.src = this.version && !/^(https?|data):/i.test(this.src) ? `${this.src}?${this.version}` : this.src;
+    img.addEventListener('load', () => view.requestMeasure());
+    img.src =
+      this.version && !/^(https?|data):/i.test(this.src) ? `${this.src}?${this.version}` : this.src;
     return img;
   }
-  ignoreEvent() { return false; }
+  ignoreEvent() {
+    return false;
+  }
 }
 
-/** 文の途中の数式。 */
 class Formula extends WidgetType {
-  constructor(readonly source: string) { super(); }
-  eq(o: Formula) { return o.source === this.source; }
+  constructor(readonly source: string) {
+    super();
+  }
+  eq(o: Formula) {
+    return o.source === this.source;
+  }
   toDOM(view: EditorView) {
-    const el = document.createElement("span");
-    el.className = "formula";
-    draw(el, this.source.startsWith("$$") ? "math" : "inline", texOf(this.source), () => view.requestMeasure());
+    const el = document.createElement('span');
+    el.className = 'formula';
+    draw(el, this.source.startsWith('$$') ? 'math' : 'inline', texOf(this.source), () =>
+      view.requestMeasure(),
+    );
     return el;
   }
-  ignoreEvent() { return false; }
+  ignoreEvent() {
+    return false;
+  }
 }
 
-/** 画像のファイルが変わったので、読み直す。 */
 export const reloadImages = StateEffect.define();
 const imageVersion = StateField.define<number>({
   create: () => 0,
@@ -64,127 +95,199 @@ const imageVersion = StateField.define<number>({
 
 const hide = Decoration.replace({});
 const lineClass = (name: string) => Decoration.line({ class: name });
-const mark = (name: string, attributes?: Record<string, string>) => Decoration.mark({ class: name, attributes });
+const mark = (name: string, attributes?: Record<string, string>) =>
+  Decoration.mark({ class: name, attributes });
 
 function build(view: EditorView): DecorationSet {
   const { state } = view;
   const { doc, selection } = state;
-  const out: Range<Decoration>[] = [];
+  const out: Array<Range<Decoration>> = [];
   const focused = view.hasFocus;
-  const touches = (from: number, to: number) => focused && selection.ranges.some((r) => r.from <= to && r.to >= from);
+  const touches = (from: number, to: number) =>
+    focused && selection.ranges.some((r) => r.from <= to && r.to >= from);
   const touchesLine = (pos: number) => {
     const l = doc.lineAt(pos);
     return touches(l.from, l.to);
   };
-  // 表や絵に置き換わっている所。
-  const replaced = [...state.field(structure).tables, ...state.field(drawings).list].filter((t) => t.from <= view.viewport.to && t.to >= view.viewport.from);
-  const isReplaced = (from: number, to: number) => replaced.some((t) => from >= t.from && to <= t.to);
+  const replaced = [...state.field(structure).tables, ...state.field(drawings).list].filter(
+    (t) => t.from <= view.viewport.to && t.to >= view.viewport.from,
+  );
+  const isReplaced = (from: number, to: number) =>
+    replaced.some((t) => from >= t.from && to <= t.to);
 
-  // 箇条書きの行ごとの、字下げの幅(em)と、記号や空白が終わって本文が始まる位置。
   const listed = new Map<number, { width: number; body: number }>();
 
   for (const { from, to } of view.visibleRanges) {
     syntaxTree(state).iterate({
-      from, to,
+      from,
+      to,
       enter: (node) => {
-        if (node.name !== "Document" && isReplaced(node.from, node.to)) return false;
+        if (node.name !== 'Document' && isReplaced(node.from, node.to)) return false;
         const { name } = node;
         const parent = node.node.parent;
         if (/^(ATX|Setext)Heading/.test(name)) {
-          for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) out.push(lineClass(`h h${name.slice(-1)}`).range(doc.lineAt(p).from));
-        } else if (name === "HeaderMark") {
+          for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) {
+            out.push(lineClass(`h h${name.slice(-1)}`).range(doc.lineAt(p).from));
+          }
+        } else if (name === 'HeaderMark') {
           if (touchesLine(node.from)) return;
-          if (parent?.name.startsWith("ATX") && node.from === parent.from) out.push(hide.range(node.from, Math.min(node.to + 1, parent.to)));
-          else out.push(hide.range(node.from, node.to));
-        } else if (name === "EmphasisMark" || name === "StrikethroughMark" || (name === "CodeMark" && parent?.name === "InlineCode")) {
+          if (parent?.name.startsWith('ATX') && node.from === parent.from) {
+            out.push(hide.range(node.from, Math.min(node.to + 1, parent.to)));
+          } else out.push(hide.range(node.from, node.to));
+        } else if (
+          name === 'EmphasisMark' ||
+          name === 'StrikethroughMark' ||
+          (name === 'CodeMark' && parent?.name === 'InlineCode')
+        ) {
           if (parent && !touches(parent.from, parent.to)) out.push(hide.range(node.from, node.to));
-        } else if (name === "StrongEmphasis") out.push(mark("strong").range(node.from, node.to));
-        else if (name === "Emphasis") out.push(mark("em").range(node.from, node.to));
-        else if (name === "Strikethrough") {
-          // 記号の「~~」にも線を引くと、記号が読めなくなる。
-          const [open, close] = node.node.getChildren("StrikethroughMark");
-          if (close && open.to < close.from) out.push(mark("del").range(open.to, close.from));
-        } else if (name === "InlineCode") out.push(mark("code").range(node.from, node.to));
-        else if (name === "Image") {
-          const url = node.node.getChild("URL");
+        } else if (name === 'StrongEmphasis') out.push(mark('strong').range(node.from, node.to));
+        else if (name === 'Emphasis') out.push(mark('em').range(node.from, node.to));
+        else if (name === 'Strikethrough') {
+          const [open, close] = node.node.getChildren('StrikethroughMark');
+          if (close && open.to < close.from) out.push(mark('del').range(open.to, close.from));
+        } else if (name === 'InlineCode') out.push(mark('code').range(node.from, node.to));
+        else if (name === 'Image') {
+          const url = node.node.getChild('URL');
           if (url && !touches(node.from, node.to)) {
-            const src = doc.sliceString(url.from, url.to).replace(/^<|>$/g, "");
-            const alt = /^!\[([^\]]*)/.exec(doc.sliceString(node.from, node.to))?.[1] ?? "";
-            out.push(Decoration.replace({ widget: new Picture(src, alt, state.field(imageVersion)) }).range(node.from, node.to));
+            const src = doc.sliceString(url.from, url.to).replace(/^<|>$/g, '');
+            const alt = /^!\[([^\]]*)/.exec(doc.sliceString(node.from, node.to))?.[1] ?? '';
+            out.push(
+              Decoration.replace({
+                widget: new Picture(src, alt, state.field(imageVersion)),
+              }).range(node.from, node.to),
+            );
           }
           return false;
-        } else if (name === "Link") {
-          const url = node.node.getChild("URL");
+        } else if (name === 'Link') {
+          const url = node.node.getChild('URL');
           if (!url) return;
-          const marks = node.node.getChildren("LinkMark");
-          out.push(mark("link", { "data-href": doc.sliceString(url.from, url.to), title: `${doc.sliceString(url.from, url.to)}（Ctrl+クリックで開く）` }).range(node.from, node.to));
+          const marks = node.node.getChildren('LinkMark');
+          out.push(
+            mark('link', {
+              'data-href': doc.sliceString(url.from, url.to),
+              title: `${doc.sliceString(url.from, url.to)}（Ctrl+クリックで開く）`,
+            }).range(node.from, node.to),
+          );
           if (!touches(node.from, node.to) && marks.length >= 2 && marks[1].from > marks[0].to) {
             out.push(hide.range(marks[0].from, marks[0].to), hide.range(marks[1].from, node.to));
           }
-        } else if (name === "URL" && (parent?.name === "Paragraph" || parent?.name === "Autolink")) {
-          out.push(mark("link", { "data-href": doc.sliceString(node.from, node.to) }).range(node.from, node.to));
-        } else if (name === "InlineMath" || name === "BlockMath") {
+        } else if (
+          name === 'URL' &&
+          (parent?.name === 'Paragraph' || parent?.name === 'Autolink')
+        ) {
+          out.push(
+            mark('link', { 'data-href': doc.sliceString(node.from, node.to) }).range(
+              node.from,
+              node.to,
+            ),
+          );
+        } else if (name === 'InlineMath' || name === 'BlockMath') {
           const source = doc.sliceString(node.from, node.to);
-          if (!source.includes("\n") && !touches(node.from, node.to)) out.push(Decoration.replace({ widget: new Formula(source) }).range(node.from, node.to));
-          else if (name === "InlineMath") out.push(mark("code").range(node.from, node.to));
-          else for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) out.push(lineClass("block").range(doc.lineAt(p).from));
+          if (!source.includes('\n') && !touches(node.from, node.to)) {
+            out.push(Decoration.replace({ widget: new Formula(source) }).range(node.from, node.to));
+          } else if (name === 'InlineMath') out.push(mark('code').range(node.from, node.to));
+          else {
+            for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) {
+              out.push(lineClass('block').range(doc.lineAt(p).from));
+            }
+          }
           return false;
-        } else if (name === "Blockquote") {
-          for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) out.push(lineClass("quote").range(doc.lineAt(p).from));
-        } else if (name === "QuoteMark") {
+        } else if (name === 'Blockquote') {
+          for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) {
+            out.push(lineClass('quote').range(doc.lineAt(p).from));
+          }
+        } else if (name === 'QuoteMark') {
           if (!touchesLine(node.from)) out.push(hide.range(node.from, node.to));
-        } else if (name === "ListItem") {
+        } else if (name === 'ListItem') {
           let width = 0;
-          for (let p: SyntaxNode | null = node.node; p; p = p.parent) if (p.name === "ListItem") width += p.parent?.name === "OrderedList" ? 1.8 : p.getChild("Task") ? 1.7 : 1.2;
-          const marker = node.node.getChild("Task")?.getChild("TaskMarker") ?? node.node.getChild("ListMark");
+          for (let p: SyntaxNode | null = node.node; p; p = p.parent) {
+            if (p.name === 'ListItem') {
+              width += p.parent?.name === 'OrderedList' ? 1.8 : p.getChild('Task') ? 1.7 : 1.2;
+            }
+          }
+          const marker =
+            node.node.getChild('Task')?.getChild('TaskMarker') ?? node.node.getChild('ListMark');
           for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) {
             const l = doc.lineAt(p);
             const start = p === node.from && marker ? marker.to : l.from;
-            listed.set(l.from, { width, body: start + /^\s*/.exec(doc.sliceString(start, l.to))![0].length });
+            listed.set(l.from, {
+              width,
+              body: start + /^\s*/.exec(doc.sliceString(start, l.to))![0].length,
+            });
           }
-        } else if (name === "ListMark") {
-          const bullet = parent?.parent?.name === "BulletList";
-          const task = parent?.getChild("Task");
-          // 置き換えずに見た目だけを変える。置き換えると、字下げの枠に入らない。
-          const look = touchesLine(node.from) ? "" : task ? " none" : bullet ? " dot" : "";
+        } else if (name === 'ListMark') {
+          const bullet = parent?.parent?.name === 'BulletList';
+          const task = parent?.getChild('Task');
+          const look = touchesLine(node.from) ? '' : task ? ' none' : bullet ? ' dot' : '';
           out.push(mark(`marker${look}`).range(node.from, task ? task.from : node.to));
-        } else if (name === "TaskMarker") {
+        } else if (name === 'TaskMarker') {
           const on = /x/i.test(doc.sliceString(node.from, node.to));
           out.push(Decoration.replace({ widget: new Checkbox(on) }).range(node.from, node.to));
-        } else if (name === "HorizontalRule") {
-          out.push(lineClass("rule").range(doc.lineAt(node.from).from));
+        } else if (name === 'HorizontalRule') {
+          out.push(lineClass('rule').range(doc.lineAt(node.from).from));
           if (!touchesLine(node.from)) out.push(hide.range(node.from, node.to));
-        } else if (name === "FencedCode") {
+        } else if (name === 'FencedCode') {
           const first = doc.lineAt(node.from);
           const last = doc.lineAt(node.to);
           const closed = last.number > first.number && /^\s*[`~]{3,}\s*$/.test(last.text);
           const raw = touches(first.from, last.to);
-          for (let n = Math.max(first.number, doc.lineAt(from).number); n <= Math.min(last.number, doc.lineAt(to).number); n++) {
+          for (
+            let n = Math.max(first.number, doc.lineAt(from).number);
+            n <= Math.min(last.number, doc.lineAt(to).number);
+            n++
+          ) {
             const l = doc.line(n);
-            const edge = n === first.number ? " fence first" : closed && n === last.number ? " fence last" : "";
+            const edge =
+              n === first.number
+                ? ' fence first'
+                : closed && n === last.number
+                  ? ' fence last'
+                  : '';
             const inList = listed.get(l.from);
             listed.delete(l.from);
-            out.push(Decoration.line({ class: `block${edge}`, attributes: inList ? { style: `margin-left: ${inList.width}em` } : {} }).range(l.from));
+            out.push(
+              Decoration.line({
+                class: `block${edge}`,
+                attributes: inList ? { style: `margin-left: ${inList.width}em` } : {},
+              }).range(l.from),
+            );
           }
           if (!raw) {
             const open = /^\s*[`~]{3,}/.exec(first.text)![0].length;
             out.push(hide.range(first.from, first.from + open));
             if (closed && last.length) out.push(hide.range(last.from, last.to));
           }
-        } else if (name === "CodeBlock") {
-          for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) out.push(lineClass("block").range(doc.lineAt(p).from));
-        } else if (name === "HTMLBlock" || name === "HTMLTag" || name === "CommentBlock" || name === "Comment") {
-          out.push(mark("html").range(node.from, node.to));
+        } else if (name === 'CodeBlock') {
+          for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) {
+            out.push(lineClass('block').range(doc.lineAt(p).from));
+          }
+        } else if (
+          name === 'HTMLBlock' ||
+          name === 'HTMLTag' ||
+          name === 'CommentBlock' ||
+          name === 'Comment'
+        ) {
+          out.push(mark('html').range(node.from, node.to));
         }
         return;
       },
     });
   }
-  // 折り返した2行目以降を、記号の下ではなく本文の下に揃える。
   for (const [from, { width, body }] of listed) {
     if (isReplaced(from, from)) continue;
-    out.push(Decoration.line({ attributes: { style: `padding-left: ${width}em; text-indent: -${width}em` } }).range(from));
-    if (body > from) out.push(Decoration.mark({ class: "indent", attributes: { style: `width: ${width}em` } }).range(from, body));
+    out.push(
+      Decoration.line({
+        attributes: { style: `padding-left: ${width}em; text-indent: -${width}em` },
+      }).range(from),
+    );
+    if (body > from) {
+      out.push(
+        Decoration.mark({ class: 'indent', attributes: { style: `width: ${width}em` } }).range(
+          from,
+          body,
+        ),
+      );
+    }
   }
   return Decoration.set(out, true);
 }
@@ -196,7 +299,17 @@ const decorate = ViewPlugin.fromClass(
       this.decorations = build(view);
     }
     update(u: ViewUpdate) {
-      if (u.startState.field(imageVersion) !== u.state.field(imageVersion) || u.startState.field(drawings) !== u.state.field(drawings) || u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = build(u.view);
+      if (
+        u.startState.field(imageVersion) !== u.state.field(imageVersion) ||
+        u.startState.field(drawings) !== u.state.field(drawings) ||
+        u.docChanged ||
+        u.viewportChanged ||
+        u.selectionSet ||
+        u.focusChanged ||
+        syntaxTree(u.startState) !== syntaxTree(u.state)
+      ) {
+        this.decorations = build(u.view);
+      }
     }
   },
   { decorations: (v) => v.decorations },

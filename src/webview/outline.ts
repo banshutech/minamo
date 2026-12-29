@@ -1,26 +1,28 @@
-import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { isMarked, marks } from "./changes";
-import { structure } from "./tables";
+import type { Extension } from '@codemirror/state';
+import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
+import { isMarked, marks } from './changes';
+import { structure } from './tables';
 
-/** 見出しの一覧。今読んでいる見出しに印を付け、押すとそこへ移る。 */
-export function outline(nav: HTMLElement) {
+export function outline(nav: HTMLElement): Extension {
   return ViewPlugin.fromClass(
     class {
-      private key = "";
+      private key = '';
       private readonly onScroll = () => this.mark();
 
       constructor(private readonly view: EditorView) {
         this.build();
-        view.scrollDOM.addEventListener("scroll", this.onScroll, { passive: true });
+        view.scrollDOM.addEventListener('scroll', this.onScroll, { passive: true });
       }
 
       update(u: ViewUpdate) {
         if (u.docChanged) this.build();
-        else if (u.geometryChanged || u.startState.field(marks) !== u.state.field(marks)) this.mark();
+        else if (u.geometryChanged || u.startState.field(marks) !== u.state.field(marks)) {
+          this.mark();
+        }
       }
 
       destroy() {
-        this.view.scrollDOM.removeEventListener("scroll", this.onScroll);
+        this.view.scrollDOM.removeEventListener('scroll', this.onScroll);
       }
 
       private build() {
@@ -31,12 +33,12 @@ export function outline(nav: HTMLElement) {
           const top = Math.min(...headings.map((h) => h.level));
           nav.replaceChildren(
             ...headings.map((h, i) => {
-              const b = document.createElement("button");
-              b.textContent = h.title.replace(/[`*]/g, "") || "（空の見出し）";
+              const b = document.createElement('button');
+              b.textContent = h.title.replace(/[`*]/g, '') || '（空の見出し）';
               b.title = b.textContent;
               b.style.paddingLeft = `${10 + (h.level - top) * 12}px`;
-              b.addEventListener("mousedown", (e) => e.preventDefault());
-              b.addEventListener("click", () => this.go(i));
+              b.addEventListener('mousedown', (e) => e.preventDefault());
+              b.addEventListener('click', () => this.go(i));
               return b;
             }),
           );
@@ -47,7 +49,10 @@ export function outline(nav: HTMLElement) {
       private go(i: number) {
         const { state } = this.view;
         const line = state.doc.lineAt(state.field(structure).headings[i].from);
-        this.view.dispatch({ selection: { anchor: line.to }, effects: EditorView.scrollIntoView(line.from, { y: "start" }) });
+        this.view.dispatch({
+          selection: { anchor: line.to },
+          effects: EditorView.scrollIntoView(line.from, { y: 'start' }),
+        });
         this.view.focus();
       }
 
@@ -62,12 +67,11 @@ export function outline(nav: HTMLElement) {
             const { state } = this.view;
             const { headings } = state.field(structure);
             [...nav.children].forEach((b, i) => {
-              // 次の見出しまでに、外から変わった行がある。
               const end = i + 1 < headings.length ? headings[i + 1].from - 1 : state.doc.length;
-              b.classList.toggle("changed", isMarked(state, i === 0 ? 0 : headings[i].from, end));
+              b.classList.toggle('changed', isMarked(state, i === 0 ? 0 : headings[i].from, end));
               const on = i === Math.max(0, now);
-              if (on && !b.hasAttribute("aria-current")) b.scrollIntoView({ block: "nearest" });
-              b.toggleAttribute("aria-current", on);
+              if (on && !b.hasAttribute('aria-current')) b.scrollIntoView({ block: 'nearest' });
+              b.toggleAttribute('aria-current', on);
             });
           },
         });

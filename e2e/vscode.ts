@@ -1,18 +1,33 @@
-// 普段の環境から切り離したVS Codeを起動し、実際のクリックとキー入力で操作する。
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-const EXE = process.env.VSCODE_PATH ?? join(process.env.LOCALAPPDATA ?? "", "Programs/Microsoft VS Code Insiders/Code - Insiders.exe");
-const PROJECT = join(import.meta.dir, "..");
+const EXE =
+  process.env.VSCODE_PATH ??
+  join(process.env.LOCALAPPDATA ?? '', 'Programs/Microsoft VS Code Insiders/Code - Insiders.exe');
+const PROJECT = join(import.meta.dir, '..');
 export const CTRL = 2;
 export const SHIFT = 8;
 export const ALT = 1;
-const KEYS: Record<string, number> = { Enter: 13, Tab: 9, Escape: 27, End: 35, Home: 36, ArrowUp: 38, ArrowDown: 40, Backspace: 8, Delete: 46 };
+const KEYS: Record<string, number> = {
+  Enter: 13,
+  Tab: 9,
+  Escape: 27,
+  End: 35,
+  Home: 36,
+  ArrowUp: 38,
+  ArrowDown: 40,
+  Backspace: 8,
+  Delete: 46,
+};
 
-export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms: number): Promise<unknown> => new Promise((r) => setTimeout(r, ms));
 
-export async function until<T>(what: string, get: () => Promise<T | undefined | false | null>, ms = 10_000): Promise<T> {
+export async function until<T>(
+  what: string,
+  get: () => Promise<T | undefined | false | null>,
+  ms = 10_000,
+): Promise<T> {
   const end = performance.now() + ms;
   for (;;) {
     const v = await get().catch(() => undefined);
@@ -22,10 +37,13 @@ export async function until<T>(what: string, get: () => Promise<T | undefined | 
   }
 }
 
-/** DevToolsプロトコルの返事のうち、使うところ。 */
 interface Reply {
   id: number;
-  result?: { data?: string; result?: { value?: unknown }; exceptionDetails?: { exception?: { description?: string } } };
+  result?: {
+    data?: string;
+    result?: { value?: unknown };
+    exceptionDetails?: { exception?: { description?: string } };
+  };
 }
 
 interface Page {
@@ -64,8 +82,14 @@ class Target {
     });
   }
   async eval<T>(expression: string): Promise<T> {
-    const { result } = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-    if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? "evalに失敗");
+    const { result } = await this.send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (result?.exceptionDetails) {
+      throw new Error(result.exceptionDetails.exception?.description ?? 'evalに失敗');
+    }
     return result?.result?.value as T;
   }
   close() {
@@ -73,7 +97,6 @@ class Target {
   }
 }
 
-/** 式の中で使える道具。d は文書、cell と line と button は文字列から要素を探す。 */
 const PRELUDE = `
 const d = document.querySelector("iframe").contentDocument, w = d.defaultView;
 const has = (s) => [...d.querySelectorAll(s)];
@@ -84,151 +107,267 @@ const heading = (t) => has("nav button").find((e) => e.textContent.includes(t));
 `;
 
 export class Editor {
-  constructor(private readonly code: VSCode, private readonly target: Target) {}
-  eval<T>(body: string) {
+  constructor(
+    private readonly code: VSCode,
+    private readonly target: Target,
+  ) {}
+  eval<T>(body: string): Promise<T> {
     return this.target.eval<T>(`(async () => { ${PRELUDE} ${body} })()`);
   }
-  until(what: string, expression: string) {
+  until(what: string, expression: string): Promise<unknown> {
     return until(what, () => this.eval(`return ${expression}`));
   }
-  /** 要素の、窓の中での位置。 */
   private async locate(expression: string) {
     const box = await until(`要素がある: ${expression}`, () =>
-      this.eval<Point | null>(`const e = ${expression}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); await new Promise((r) => setTimeout(r, 50)); const b = e.getBoundingClientRect(); return { x: b.x + Math.min(b.width / 2, 200), y: b.y + b.height / 2 }`));
-    const frame = await this.code.eval<Point>(`(() => { const b = [...document.querySelectorAll("iframe")].map((f) => f.getBoundingClientRect()).find((b) => b.width > 200 && b.height > 200 && b.x >= 0); return { x: b.x, y: b.y } })()`);
+      this.eval<Point | null>(
+        `const e = ${expression}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); await new Promise((r) => setTimeout(r, 50)); const b = e.getBoundingClientRect(); return { x: b.x + Math.min(b.width / 2, 200), y: b.y + b.height / 2 }`,
+      ),
+    );
+    const frame = await this.code.eval<Point>(
+      `(() => { const b = [...document.querySelectorAll("iframe")].map((f) => f.getBoundingClientRect()).find((b) => b.width > 200 && b.height > 200 && b.x >= 0); return { x: b.x, y: b.y } })()`,
+    );
     return { x: frame.x + box.x, y: frame.y + box.y };
   }
-  async click(expression: string, modifiers = 0) {
+  async click(expression: string, modifiers = 0): Promise<void> {
     const { x, y } = await this.locate(expression);
     await this.code.click(x, y, modifiers);
   }
-  /** 表のつまみを、別のセルまで動かす。cell に乗せて、つまみを出してからつかむ。 */
-  async dragGrip(cell: string, kind: "row" | "column", target: string, after: boolean) {
+  async dragGrip(
+    cell: string,
+    kind: 'row' | 'column',
+    target: string,
+    after: boolean,
+  ): Promise<void> {
     const over = await this.locate(cell);
-    await this.code.mouse("mouseMoved", over.x, over.y);
-    const grip = await this.locate(`has(".grip").filter((g) => !g.hidden)[${kind === "row" ? 0 : 1}]`);
-    const to = await this.eval<{ w: number; h: number }>(`const b = (${target}).getBoundingClientRect(); return { w: b.width, h: b.height }`);
+    await this.code.mouse('mouseMoved', over.x, over.y);
+    const grip = await this.locate(
+      `has(".grip").filter((g) => !g.hidden)[${kind === 'row' ? 0 : 1}]`,
+    );
+    const to = await this.eval<{ w: number; h: number }>(
+      `const b = (${target}).getBoundingClientRect(); return { w: b.width, h: b.height }`,
+    );
     const at = await this.locate(target);
-    await this.code.mouse("mouseMoved", grip.x, grip.y);
-    await this.code.mouse("mousePressed", grip.x, grip.y);
+    await this.code.mouse('mouseMoved', grip.x, grip.y);
+    await this.code.mouse('mousePressed', grip.x, grip.y);
     const shift = after ? 0.4 : -0.4;
-    const end = kind === "row" ? { x: grip.x, y: at.y + to.h * shift } : { x: at.x + to.w * shift, y: grip.y };
-    for (let i = 1; i <= 4; i++) await this.code.mouse("mouseMoved", grip.x + ((end.x - grip.x) * i) / 4, grip.y + ((end.y - grip.y) * i) / 4, 1);
+    const end =
+      kind === 'row'
+        ? { x: grip.x, y: at.y + to.h * shift }
+        : { x: at.x + to.w * shift, y: grip.y };
+    for (let i = 1; i <= 4; i++) {
+      await this.code.mouse(
+        'mouseMoved',
+        grip.x + ((end.x - grip.x) * i) / 4,
+        grip.y + ((end.y - grip.y) * i) / 4,
+        1,
+      );
+    }
     await sleep(60);
-    await this.code.mouse("mouseReleased", end.x, end.y);
+    await this.code.mouse('mouseReleased', end.x, end.y);
     await sleep(120);
   }
-  paste(build: string) {
-    return this.eval(`const t = new w.DataTransfer(); ${build}; d.activeElement.dispatchEvent(new w.ClipboardEvent("paste", { clipboardData: t, bubbles: true, cancelable: true }))`);
+  paste(build: string): Promise<unknown> {
+    return this.eval(
+      `const t = new w.DataTransfer(); ${build}; d.activeElement.dispatchEvent(new w.ClipboardEvent("paste", { clipboardData: t, bubbles: true, cancelable: true }))`,
+    );
   }
 }
 
 export class VSCode {
-  private constructor(readonly dir: string, private readonly port: number, private readonly page: Target) {}
+  private constructor(
+    readonly dir: string,
+    private readonly port: number,
+    private readonly page: Target,
+  ) {}
 
-  static async launch(port: number, files: Record<string, string>, args: (dir: string) => string[] = () => []) {
-    const dir = await mkdtemp(join(tmpdir(), "minamo-e2e-"));
-    await mkdir(join(dir, "user/User"), { recursive: true });
-    await Bun.write(join(dir, "user/User/settings.json"), JSON.stringify({
-      "workbench.startupEditor": "none", "security.workspace.trust.enabled": false, "update.mode": "none", "telemetry.telemetryLevel": "off",
-      "workbench.secondarySideBar.defaultVisibility": "hidden", "chat.disableAIFeatures": true, "window.restoreWindows": "none",
-    }));
-    for (const [name, text] of Object.entries(files)) await Bun.write(join(dir, "ws", name), text);
-    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(VSCODE|ELECTRON)/.test(k)));
-    Bun.spawn([EXE, "--user-data-dir", join(dir, "user"), "--extensions-dir", join(dir, "ext"), `--extensionDevelopmentPath=${PROJECT}`,
-      `--remote-debugging-port=${port}`, "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
-      "--new-window", "--skip-welcome", "--skip-release-notes", join(dir, "ws"), ...args(join(dir, "ws"))], { env, stdout: "ignore", stderr: "ignore" });
-    const found = await until("VS Codeの起動", async () => (await list(port)).find((t) => t.type === "page" && /workbench/.test(t.url)), 40_000);
+  static async launch(
+    port: number,
+    files: Record<string, string>,
+    args: (dir: string) => string[] = () => [],
+  ): Promise<VSCode> {
+    const dir = await mkdtemp(join(tmpdir(), 'minamo-e2e-'));
+    await mkdir(join(dir, 'user/User'), { recursive: true });
+    await Bun.write(
+      join(dir, 'user/User/settings.json'),
+      JSON.stringify({
+        'workbench.startupEditor': 'none',
+        'security.workspace.trust.enabled': false,
+        'update.mode': 'none',
+        'telemetry.telemetryLevel': 'off',
+        'workbench.secondarySideBar.defaultVisibility': 'hidden',
+        'chat.disableAIFeatures': true,
+        'window.restoreWindows': 'none',
+      }),
+    );
+    for (const [name, text] of Object.entries(files)) await Bun.write(join(dir, 'ws', name), text);
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([k]) => !/^(VSCODE|ELECTRON)/.test(k)),
+    );
+    Bun.spawn(
+      [
+        EXE,
+        '--user-data-dir',
+        join(dir, 'user'),
+        '--extensions-dir',
+        join(dir, 'ext'),
+        `--extensionDevelopmentPath=${PROJECT}`,
+        `--remote-debugging-port=${port}`,
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
+        '--new-window',
+        '--skip-welcome',
+        '--skip-release-notes',
+        join(dir, 'ws'),
+        ...args(join(dir, 'ws')),
+      ],
+      { env, stdout: 'ignore', stderr: 'ignore' },
+    );
+    const found = await until(
+      'VS Codeの起動',
+      async () => (await list(port)).find((t) => t.type === 'page' && /workbench/.test(t.url)),
+      40_000,
+    );
     const page = await Target.connect(found.webSocketDebuggerUrl);
     const code = new VSCode(dir, port, page);
-    await until("ファイル一覧の表示", () => page.eval(`!!document.querySelector(".explorer-folders-view .monaco-list-row")`), 40_000);
+    await until(
+      'ファイル一覧の表示',
+      () => page.eval(`!!document.querySelector(".explorer-folders-view .monaco-list-row")`),
+      40_000,
+    );
     return code;
   }
 
-  eval<T>(expression: string) {
+  eval<T>(expression: string): Promise<T> {
     return this.page.eval<T>(expression);
   }
 
-  /** ファイルを開き、そのエディタの準備ができるまで待つ。text はその文書だけにある文字。 */
   async open(name: string, text: string): Promise<Editor> {
-    const label = JSON.stringify(name.split("/").at(-1));
-    const shows = (action: string) => this.eval(`[...document.querySelectorAll(".editor-actions .action-label")].some((e) => e.getAttribute("aria-label")?.includes(${JSON.stringify(action)}))`);
-    await until(`${name} をエディタで開く`, async () => {
-      if (!(await this.eval(`document.querySelector(".tab.active")?.textContent.includes(${label})`))) {
-        // ファイルが増えると一覧の行がずれ、隣のファイルを押すことがある。目的のファイルが開くまで繰り返す。
-        const box = await this.eval<Point | undefined>(`(() => { const b = [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].find((e) => e.textContent.trim().startsWith(${label}))?.getBoundingClientRect(); return b && { x: b.x + 80, y: b.y + b.height / 2 } })()`);
-        if (box) await this.click(box.x, box.y);
-      } else if (await shows("ソースを表示")) return true;
-      // まっさらな環境の初回は、拡張が読み込まれる前にソースとして開くことがある。
-      else if (await shows("エディタで表示")) await this.action("エディタで表示");
-      await sleep(400);
-      return false;
-    }, 30_000);
+    const label = JSON.stringify(name.split('/').at(-1));
+    const shows = (action: string) =>
+      this.eval(
+        `[...document.querySelectorAll(".editor-actions .action-label")].some((e) => e.getAttribute("aria-label")?.includes(${JSON.stringify(action)}))`,
+      );
+    await until(
+      `${name} をエディタで開く`,
+      async () => {
+        if (
+          !(await this.eval(
+            `document.querySelector(".tab.active")?.textContent.includes(${label})`,
+          ))
+        ) {
+          const box = await this.eval<Point | undefined>(
+            `(() => { const b = [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].find((e) => e.textContent.trim().startsWith(${label}))?.getBoundingClientRect(); return b && { x: b.x + 80, y: b.y + b.height / 2 } })()`,
+          );
+          if (box) await this.click(box.x, box.y);
+        } else if (await shows('ソースを表示')) return true;
+        else if (await shows('エディタで表示')) await this.action('エディタで表示');
+        await sleep(400);
+        return false;
+      },
+      30_000,
+    );
     return this.editor(text);
   }
 
-  /** 開いているエディタのうち、text を含むもの。 */
   editor(text: string): Promise<Editor> {
-    return until(`エディタに「${text}」が出る`, async () => {
-      for (const t of (await list(this.port)).filter((t) => t.type === "iframe" && /extensionId=banshutech\.minamo/.test(t.url))) {
-        const target = await Target.connect(t.webSocketDebuggerUrl);
-        const e = new Editor(this, target);
-        const ok = await e.eval(`return d.visibilityState === "visible" && !!d.querySelector(".cm-content")?.innerText.includes(${JSON.stringify(text)})`).catch(() => false);
-        if (ok) return e;
-        target.close();
-      }
-      return undefined;
-    }, 20_000);
+    return until(
+      `エディタに「${text}」が出る`,
+      async () => {
+        for (const t of (await list(this.port)).filter(
+          (t) => t.type === 'iframe' && /extensionId=banshutech\.minamo/.test(t.url),
+        )) {
+          const target = await Target.connect(t.webSocketDebuggerUrl);
+          const e = new Editor(this, target);
+          const ok = await e
+            .eval(
+              `return d.visibilityState === "visible" && !!d.querySelector(".cm-content")?.innerText.includes(${JSON.stringify(text)})`,
+            )
+            .catch(() => false);
+          if (ok) return e;
+          target.close();
+        }
+        return undefined;
+      },
+      20_000,
+    );
   }
 
-  mouse(type: "mouseMoved" | "mousePressed" | "mouseReleased", x: number, y: number, buttons = 0) {
-    return this.page.send("Input.dispatchMouseEvent", { type, x, y, buttons, button: type === "mouseMoved" && !buttons ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 });
+  mouse(
+    type: 'mouseMoved' | 'mousePressed' | 'mouseReleased',
+    x: number,
+    y: number,
+    buttons = 0,
+  ): Promise<Reply> {
+    return this.page.send('Input.dispatchMouseEvent', {
+      type,
+      x,
+      y,
+      buttons,
+      button: type === 'mouseMoved' && !buttons ? 'none' : 'left',
+      clickCount: type === 'mouseMoved' ? 0 : 1,
+    });
   }
-  async click(x: number, y: number, modifiers = 0) {
-    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
-      const idle = type === "mouseMoved";
-      await this.page.send("Input.dispatchMouseEvent", { type, x, y, modifiers, button: idle ? "none" : "left", clickCount: idle ? 0 : 1 });
+  async click(x: number, y: number, modifiers = 0): Promise<void> {
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      const idle = type === 'mouseMoved';
+      await this.page.send('Input.dispatchMouseEvent', {
+        type,
+        x,
+        y,
+        modifiers,
+        button: idle ? 'none' : 'left',
+        clickCount: idle ? 0 : 1,
+      });
     }
     await sleep(120);
   }
-  async key(key: string, modifiers = 0) {
+  async key(key: string, modifiers = 0): Promise<void> {
     const letter = /^[a-z]$/i.test(key);
-    for (const type of ["rawKeyDown", "keyUp"]) {
-      await this.page.send("Input.dispatchKeyEvent", { type, key, code: letter ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key, windowsVirtualKeyCode: KEYS[key] ?? key.toUpperCase().charCodeAt(0), modifiers });
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await this.page.send('Input.dispatchKeyEvent', {
+        type,
+        key,
+        code: letter ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key,
+        windowsVirtualKeyCode: KEYS[key] ?? key.toUpperCase().charCodeAt(0),
+        modifiers,
+      });
     }
     await sleep(80);
   }
-  async type(text: string) {
-    await this.page.send("Input.insertText", { text });
+  async type(text: string): Promise<void> {
+    await this.page.send('Input.insertText', { text });
     await sleep(50);
   }
-  /** 日本語入力の、変換中から確定まで。 */
-  async compose(parts: string[], result: string) {
+  async compose(parts: string[], result: string): Promise<void> {
     for (const text of parts) {
-      await this.page.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+      await this.page.send('Input.imeSetComposition', {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      });
       await sleep(60);
     }
     await this.type(result);
   }
-  read(name: string) {
-    return Bun.file(join(this.dir, "ws", name)).text();
+  read(name: string): Promise<string> {
+    return Bun.file(join(this.dir, 'ws', name)).text();
   }
-  write(name: string, text: string) {
-    return Bun.write(join(this.dir, "ws", name), text);
+  write(name: string, text: string): Promise<number> {
+    return Bun.write(join(this.dir, 'ws', name), text);
   }
-  /** 保存して、ファイルの中身が条件を満たすまで待つ。 */
-  async saved(what: string, name: string, ok: (text: string) => boolean) {
-    await this.key("s", CTRL);
-    let last = "";
+  async saved(what: string, name: string, ok: (text: string) => boolean): Promise<void> {
+    await this.key('s', CTRL);
+    let last = '';
     await until(what, async () => ok((last = await this.read(name))), 4_000).catch(() => {
       throw new Error(`${what}\n--- ${name} ---\n${last.slice(-1500)}`);
     });
   }
-  async action(label: string) {
-    // 起動直後はボタンが増えて位置がずれるので、落ち着いてから押す。
-    let last = "";
+  async action(label: string): Promise<void> {
+    let last = '';
     const box = await until(`右上に「${label}」がある`, async () => {
-      const now = await this.eval<Point | null>(`(() => { const e = [...document.querySelectorAll(".editor-actions .action-label")].find((e) => e.getAttribute("aria-label")?.includes(${JSON.stringify(label)})); const b = e?.getBoundingClientRect(); return b?.width ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null })()`);
+      const now = await this.eval<Point | null>(
+        `(() => { const e = [...document.querySelectorAll(".editor-actions .action-label")].find((e) => e.getAttribute("aria-label")?.includes(${JSON.stringify(label)})); const b = e?.getBoundingClientRect(); return b?.width ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null })()`,
+      );
       const settled = now && JSON.stringify(now) === last;
       last = JSON.stringify(now);
       if (!settled) await sleep(250);
@@ -236,16 +375,22 @@ export class VSCode {
     });
     await this.click(box.x, box.y);
   }
-  async screenshot(path: string) {
-    const { result } = await this.page.send("Page.captureScreenshot", { format: "png" });
-    await Bun.write(path, Buffer.from(result?.data ?? "", "base64"));
+  async screenshot(path: string): Promise<void> {
+    const { result } = await this.page.send('Page.captureScreenshot', { format: 'png' });
+    await Bun.write(path, Buffer.from(result?.data ?? '', 'base64'));
   }
-  async close() {
-    const version = (await (await fetch(`http://127.0.0.1:${this.port}/json/version`)).json()) as Page;
+  async close(): Promise<void> {
+    const version = (await (
+      await fetch(`http://127.0.0.1:${this.port}/json/version`)
+    ).json()) as Page;
     const browser = await Target.connect(version.webSocketDebuggerUrl);
-    void browser.send("Browser.close");
-    await until("VS Codeの終了", async () => fetch(`http://127.0.0.1:${this.port}/json`).then(() => false, () => true));
-    // 終了直後はファイルがまだ使われていることがある。
+    void browser.send('Browser.close');
+    await until('VS Codeの終了', async () =>
+      fetch(`http://127.0.0.1:${this.port}/json`).then(
+        () => false,
+        () => true,
+      ),
+    );
     for (let i = 0; i < 20; i++) {
       try {
         return await rm(this.dir, { recursive: true, force: true });
