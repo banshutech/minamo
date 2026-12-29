@@ -2,7 +2,7 @@
   "name": "minamo",
   "displayName": "Minamo",
   "description": "表もその場で直せるMarkdownエディタ。カーソルを置いた所だけ、Markdownの記号が見えます。",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "publisher": "banshutech",
   "private": true,
   "license": "GPL-3.0-or-later",
