@@ -512,7 +512,7 @@ export const scenarios: Record<string, Scenario> = {
         const [text, block] = [await beside('段落と'), await beside('bun install')];
         return text !== before[0] && block !== before[1];
       });
-      step('文の中のコードにも、選択の色が付く');
+      step('インラインコードにも、選択の色が付く');
       await e.until(
         '色が付く',
         `w.getComputedStyle(d.querySelector(".code .selected, .selected .code")).backgroundColor === w.getComputedStyle(d.querySelector(".cm-selectionBackground")).backgroundColor`,

@@ -17,7 +17,7 @@ const MARKS: Array<[Mark, Look]> = [
   ['strong', { icon: 'bold', name: '太字', hint: 'Ctrl+B' }],
   ['em', { icon: 'italic', name: '斜体', hint: 'Ctrl+I' }],
   ['del', { icon: 'strike', name: '取り消し線' }],
-  ['code', { icon: 'code', name: '文の中のコード', hint: '`…`  Ctrl+E' }],
+  ['code', { icon: 'code', name: 'インラインコード', hint: '`…`  Ctrl+E' }],
 ];
 const BLOCKS: Array<[Block, Look]> = [
   ['bullet', { icon: 'bullet', name: '箇条書き' }],
@@ -79,8 +79,8 @@ export function toolbar(
   bar.append(
     group(outline),
     group(levels.box, ...buttons(marks), link),
-    group(bullet, ordered, task),
     group(quote, fence),
+    group(bullet, ordered, task),
     group(tables.box),
   );
 
