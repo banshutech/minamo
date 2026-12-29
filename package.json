@@ -2,7 +2,7 @@
   "name": "md-editor",
   "displayName": "Markdownエディタ",
   "description": "HTML表もMarkdownの表も、その場でセルを編集できるMarkdownエディタ",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "local",
   "private": true,
   "license": "UNLICENSED",

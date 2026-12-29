@@ -54,8 +54,19 @@ export async function missingLinks(from: vscode.Uri, text: string): Promise<stri
   return links.filter((_, i) => missing[i]);
 }
 
+/** column にある文書を隠さずに uri を開く列。すでに横で開いていればそこ、なければ隣の列。 */
+function columnBeside(uri: vscode.Uri, column: vscode.ViewColumn): vscode.ViewColumn {
+  const { all } = vscode.window.tabGroups;
+  const others = all.filter((g) => g.viewColumn !== column);
+  const shows = (t: vscode.Tab) => (t.input instanceof vscode.TabInputCustom || t.input instanceof vscode.TabInputText) && t.input.uri.toString() === uri.toString();
+  const opened = others.find((g) => g.tabs.some(shows));
+  if (opened) return opened.viewColumn;
+  // 右端の列にいるときは、列を増やさずに左の列を使う。
+  return others.length && column === all.length ? column - 1 : column + 1;
+}
+
 /** リンクを開く。Markdownの見出しへのリンクは、jump に移動を任せる。 */
-export async function openLink(from: vscode.Uri, href: string, jump: (target: vscode.Uri, anchor: string) => void) {
+export async function openLink(from: vscode.Uri, column: vscode.ViewColumn, href: string, jump: (target: vscode.Uri, anchor: string) => void) {
   const target = resolve(from, href);
   if (!target) {
     await vscode.env.openExternal(vscode.Uri.parse(href));
@@ -67,8 +78,9 @@ export async function openLink(from: vscode.Uri, href: string, jump: (target: vs
   else if (stat.type & vscode.FileType.Directory) await vscode.commands.executeCommand("revealInExplorer", uri);
   else if (fragment && isMarkdown(uri)) {
     jump(uri, fragment);
-    await vscode.commands.executeCommand("vscode.open", uri);
-  } else await vscode.commands.executeCommand("vscode.open", fragment ? uri.with({ fragment }) : uri);
+    await vscode.commands.executeCommand("vscode.open", uri, { viewColumn: column });
+  } else if (/\.(drawio|dio)(\.(svg|png))?$/i.test(uri.path)) await vscode.commands.executeCommand("vscode.open", uri, { viewColumn: columnBeside(uri, column) });
+  else await vscode.commands.executeCommand("vscode.open", fragment ? uri.with({ fragment }) : uri, { viewColumn: column });
 }
 
 /** ワークスペースのファイル。文書から見た相対パスを、近い順に並べる。 */

@@ -91,7 +91,7 @@ class Provider implements vscode.CustomTextEditorProvider {
         case "files":
           return post({ type: "files", files: await listFiles(doc.uri) });
         case "link":
-          return openLink(doc.uri, m.href, (target, id) => {
+          return openLink(doc.uri, panel.viewColumn ?? vscode.ViewColumn.One, m.href, (target, id) => {
             const opened = editors.get(target.toString());
             if (opened) opened({ type: "jump", id });
             else pendingJump = { key: target.toString(), id };

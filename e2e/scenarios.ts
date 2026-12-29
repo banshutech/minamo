@@ -384,6 +384,27 @@ export const scenarios: Record<string, Scenario> = {
       await until("図のタブが開く", () => code.eval(`[...document.querySelectorAll(".tab.active")].some((t) => t.textContent.includes("fig.svg"))`));
     },
   },
+  図を横に開く: {
+    files: { "図の文書.md": "# 図の文書\n\n![一](a.drawio.svg)\n\n![二](b.drawio.svg)\n\n[次の文書](next.md)\n", "next.md": "# 次\n", "a.drawio.svg": svg(40), "b.drawio.svg": svg(60) },
+    async run(code, step) {
+      const e = await code.open("図の文書.md", "図の文書");
+      const image = (width: number) => `has(".cm-content img").find((i) => i.naturalWidth === ${width})`;
+      // 列ごとの、前に出ているタブ。
+      const shown = (...names: string[]) => until(`${names} が並ぶ`, async () =>
+        same(await code.eval(`[...document.querySelectorAll(".editor-group-container")].sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map((g) => g.querySelector(".tab.active")?.getAttribute("data-resource-name"))`), names));
+      step("文書を残して、右に開く");
+      await e.click(image(40), CTRL);
+      await shown("図の文書.md", "a.drawio.svg");
+      step("図の側を触ったあとでも、文書は隠れず、列も増えない");
+      await e.click(image(60), CTRL);
+      await shown("図の文書.md", "b.drawio.svg");
+      await e.click(image(60), CTRL);
+      await shown("図の文書.md", "b.drawio.svg");
+      step("文書へのリンクは、文書の列に開く");
+      await e.click(`has("[data-href]").find((l) => l.textContent === "次の文書")`, CTRL);
+      await shown("next.md", "b.drawio.svg");
+    },
+  },
   数式と図: {
     files: { "draw.md": DRAWINGS },
     async run(code, step) {
