@@ -1,11 +1,21 @@
 {
   "name": "minamo",
   "displayName": "Minamo",
-  "description": "HTML表もMarkdownの表も、その場でセルを編集できるMarkdownエディタ",
-  "version": "0.6.0",
+  "description": "表もその場で直せるMarkdownエディタ。カーソルを置いた所だけ、Markdownの記号が見えます。",
+  "version": "0.6.1",
   "publisher": "banshutech",
   "private": true,
   "license": "GPL-3.0-or-later",
+  "icon": "images/icon.png",
+  "keywords": [
+    "markdown",
+    "table",
+    "html table",
+    "wysiwyg",
+    "mermaid",
+    "katex",
+    "draw.io"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/banshutech/minamo.git"
