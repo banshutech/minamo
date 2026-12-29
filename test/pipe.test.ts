@@ -104,7 +104,7 @@ test("同時に編集しても、両方の内容が一致し、どちらの変�
     }
     while (toHost.length || toView.length) { hostStep(); viewStep(); }
     expect(state.doc.toString()).toBe(host);
-    const left = [...host].filter((c) => /[a-z]/.test(c)).length;
+    const left = host.replace(/[^a-z]/g, "").length;
     expect(left).toBe(typed.length);
   }
 });

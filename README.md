@@ -43,3 +43,5 @@ bun run test
 bun run e2e      # 本物のVS Codeを開いて操作する
 bun run package  # .vsix を作る
 ```
+
+[repo-check](https://github.com/banshutech/repo-check) で、型・lint・秘密情報をまとめて検査できます。

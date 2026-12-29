@@ -34,6 +34,7 @@ const MOVES: Record<string, [Move["kind"], -1 | 1]> = {
 /** いま編集している表。ツールバーが使う。 */
 export let active: Grid | undefined;
 let changed = () => {};
+const activate = (grid: Grid | undefined) => (active = grid);
 export const onActiveChange = (f: () => void) => (changed = f);
 
 export class Grid {
@@ -353,7 +354,7 @@ export class Grid {
 
     on("focusin", (_, el) => {
       if (active !== this) active?.setPicked(undefined);
-      active = this;
+      activate(this);
       if (el !== this.current) this.swap(el, true);
       this.current = el;
       changed();
@@ -366,7 +367,7 @@ export class Grid {
       const to = e.relatedTarget;
       if (!this.cellOf(to)) {
         this.setPicked(undefined);
-        if (active === this) active = undefined;
+        if (active === this) activate(undefined);
       }
       changed();
     });
@@ -499,7 +500,7 @@ export class Grid {
     if (text.includes("\t")) {
       // 表計算ソフトなどのセル。
       const { r1: r, c1: c } = this.picked ?? this.rectOf(el);
-      this.run({ kind: "fill", r, c, data: text.split("\n").map((l) => l.split("\t").map(this.format.encode)) }, r, c);
+      this.run({ kind: "fill", r, c, data: text.split("\n").map((l) => l.split("\t").map((s) => this.format.encode(s))) }, r, c);
       return;
     }
     const box = document.createDocumentFragment();

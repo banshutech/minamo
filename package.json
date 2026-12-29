@@ -106,7 +106,7 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "bun test test",
+    "test": "bun test ./test",
     "build": "bun build.ts",
     "e2e": "bun run build && bun e2e/run.ts",
     "package": "bun run build && bunx @vscode/vsce package --no-dependencies --skip-license --allow-missing-repository"
@@ -129,6 +129,8 @@
     "@types/vscode": "1.150",
     "katex": "^0.19.4",
     "mermaid": "^13.0.0",
+    "oxlint": "^1.100.0",
+    "oxlint-tsgolint": "^7.1.2000",
     "turndown": "^7.2.5",
     "typescript": "^7.1.2"
   }

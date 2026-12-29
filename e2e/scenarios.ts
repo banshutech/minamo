@@ -263,7 +263,7 @@ export const scenarios: Record<string, Scenario> = {
       let e = await code.open("large.md", "大きな規約");
       step(`開く（${Math.round(performance.now() - started)}ms）`);
       const latency = async () => {
-        const v = await e.eval(`const v = []; for (let i = 0; i < 20; i++) { const s = w.performance.now(); d.execCommand("insertText", false, "あ"); d.activeElement.getBoundingClientRect(); v.push(w.performance.now() - s); await new Promise((r) => setTimeout(r, 20)) } return v.sort((a, b) => a - b)[10]`);
+        const v = await e.eval<number>(`const v = []; for (let i = 0; i < 20; i++) { const s = w.performance.now(); d.execCommand("insertText", false, "あ"); d.activeElement.getBoundingClientRect(); v.push(w.performance.now() - s); await new Promise((r) => setTimeout(r, 20)) } return v.sort((a, b) => a - b)[10]`);
         if (v > 50) throw new Error(`1文字の処理に ${v.toFixed(1)}ms かかった`);
         return `${v.toFixed(1)}ms`;
       };
@@ -321,7 +321,7 @@ export const scenarios: Record<string, Scenario> = {
     async run(code, step) {
       const e = await code.open("look.md", "見た目");
       await e.click(`line("最後")`);
-      const color = (find: string, prop = "color") => e.eval(`return w.getComputedStyle(${find}).${prop}`);
+      const color = (find: string, prop = "color") => e.eval<string>(`return w.getComputedStyle(${find}).${prop}`);
       const code1 = `line("Get-ChildItem")`;
       const brightness = (rgb: string) => Math.max(...(rgb.match(/[\d.]+/g) ?? ["255"]).slice(0, 3).map(Number));
       step("暗いテーマで、背景が白い所がない");
@@ -329,7 +329,7 @@ export const scenarios: Record<string, Scenario> = {
       await e.until("検索欄が出る", `!!d.querySelector(".cm-textfield")`);
       for (const find of ["d.body", code1, `cell("見出し")`, `d.querySelector(".cm-textfield")`, `d.querySelector(".cm-panels")`]) {
         const bg = await color(find, "backgroundColor");
-        if (brightness(bg) > 100 && !/, 0\)$/.test(bg)) throw new Error(`${find} の背景が明るい: ${bg}`);
+        if (brightness(bg) > 100 && !bg.endsWith(", 0)")) throw new Error(`${find} の背景が明るい: ${bg}`);
       }
       await code.key("Escape");
       step("コードの言語名とコメントは、コードと違う色");
@@ -339,9 +339,9 @@ export const scenarios: Record<string, Scenario> = {
       step("箇条書きの折り返しが、本文の下に揃う");
       for (const text of ["長い項目", "番号の項目", "入れ子の項目", "完了の項目", "続きの段落"]) {
         const lefts: number[] = await e.eval(`const l = line("${text}"); const t = d.createTreeWalker(l, 4); let n; while ((n = t.nextNode()) && !n.data.includes("${text}")); const r = d.createRange(); r.setStart(n, n.data.indexOf("${text}")); r.setEnd(n, n.length); return [...new Set([...r.getClientRects()].map((b) => Math.round(b.left)))]`);
-        if (Math.max(...lefts) - Math.min(...lefts) > 2) throw new Error(`${text}: 行の左端がずれている ${lefts}`);
+        if (Math.max(...lefts) - Math.min(...lefts) > 2) throw new Error(`${text}: 行の左端がずれている ${lefts.join()}`);
       }
-      const height = await e.eval(`return line("長い項目").getBoundingClientRect().height`);
+      const height = await e.eval<number>(`return line("長い項目").getBoundingClientRect().height`);
       if (height < 40) throw new Error("折り返していないので、確かめられていない");
     },
   },
@@ -390,7 +390,7 @@ export const scenarios: Record<string, Scenario> = {
       const e = await code.open("図の文書.md", "図の文書");
       const image = (width: number) => `has(".cm-content img").find((i) => i.naturalWidth === ${width})`;
       // 列ごとの、前に出ているタブ。
-      const shown = (...names: string[]) => until(`${names} が並ぶ`, async () =>
+      const shown = (...names: string[]) => until(`${names.join()} が並ぶ`, async () =>
         same(await code.eval(`[...document.querySelectorAll(".editor-group-container")].sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map((g) => g.querySelector(".tab.active")?.getAttribute("data-resource-name"))`), names));
       step("文書を残して、右に開く");
       await e.click(image(40), CTRL);

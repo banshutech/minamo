@@ -65,9 +65,11 @@ class Provider implements vscode.CustomTextEditorProvider {
     const post = (m: FromHost) => void web.postMessage(m);
     const document = new SharedDocument(doc, post);
     let checking: ReturnType<typeof setTimeout> | undefined;
+    const showMissing = async () => post({ type: "missingLinks", links: await missingLinks(doc.uri, lf(doc.getText())) });
     const checkLinks = (delay: number) => {
       clearTimeout(checking);
-      checking = setTimeout(async () => post({ type: "missingLinks", links: await missingLinks(doc.uri, lf(doc.getText())) }), delay);
+      // 調べている間にファイルが消えることがある。次に調べたときに直るので、知らせない。
+      checking = setTimeout(() => void showMissing().catch((e: unknown) => console.error(e)), delay);
     };
 
     const handle = async (m: ToHost) => {
@@ -193,7 +195,7 @@ function page(web: vscode.Webview, dist: vscode.Uri, folder: vscode.Uri): string
   return `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
-<base href="${web.asWebviewUri(folder)}/">
+<base href="${web.asWebviewUri(folder).toString()}/">
 <link rel="stylesheet" href="${src("web/style.css")}">
 </head><body><script type="module" src="${src("web/main.js")}"></script></body></html>`;
 }

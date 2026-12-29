@@ -23,7 +23,7 @@ async function worker() {
       failed++;
       const shot = join(tmpdir(), `md-editor-e2e-${name}.png`);
       await code?.screenshot(shot).catch(() => {});
-      console.log(`失敗  ${name}: ${log.at(-1) ?? "起動"}\n${e instanceof Error ? e.message : e}\n画面: ${shot}`);
+      console.log(`失敗  ${name}: ${log.at(-1) ?? "起動"}\n${e instanceof Error ? e.message : String(e)}\n画面: ${shot}`);
     } finally {
       await code?.close().catch((e) => console.log(`終了処理に失敗: ${e}`));
     }

@@ -22,12 +22,29 @@ export async function until<T>(what: string, get: () => Promise<T | undefined | 
   }
 }
 
+/** DevToolsプロトコルの返事のうち、使うところ。 */
+interface Reply {
+  id: number;
+  result?: { data?: string; result?: { value?: unknown }; exceptionDetails?: { exception?: { description?: string } } };
+}
+
+interface Page {
+  type: string;
+  url: string;
+  webSocketDebuggerUrl: string;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
 class Target {
   private id = 0;
-  private readonly waiting = new Map<number, (m: any) => void>();
+  private readonly waiting = new Map<number, (m: Reply) => void>();
   private constructor(private readonly ws: WebSocket) {
     ws.onmessage = (e) => {
-      const m = JSON.parse(String(e.data));
+      const m = JSON.parse(String(e.data)) as Reply;
       this.waiting.get(m.id)?.(m);
       this.waiting.delete(m.id);
     };
@@ -41,15 +58,15 @@ class Target {
     return new Target(ws);
   }
   send(method: string, params: object = {}) {
-    return new Promise<any>((r) => {
+    return new Promise<Reply>((r) => {
       this.waiting.set(++this.id, r);
       this.ws.send(JSON.stringify({ id: this.id, method, params }));
     });
   }
-  async eval(expression: string): Promise<any> {
+  async eval<T>(expression: string): Promise<T> {
     const { result } = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? "evalに失敗");
-    return result?.result?.value;
+    return result?.result?.value as T;
   }
   close() {
     this.ws.close();
@@ -68,8 +85,8 @@ const heading = (t) => has("nav button").find((e) => e.textContent.includes(t));
 
 export class Editor {
   constructor(private readonly code: VSCode, private readonly target: Target) {}
-  eval(body: string) {
-    return this.target.eval(`(async () => { ${PRELUDE} ${body} })()`);
+  eval<T>(body: string) {
+    return this.target.eval<T>(`(async () => { ${PRELUDE} ${body} })()`);
   }
   until(what: string, expression: string) {
     return until(what, () => this.eval(`return ${expression}`));
@@ -77,8 +94,8 @@ export class Editor {
   /** 要素の、窓の中での位置。 */
   private async locate(expression: string) {
     const box = await until(`要素がある: ${expression}`, () =>
-      this.eval(`const e = ${expression}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); await new Promise((r) => setTimeout(r, 50)); const b = e.getBoundingClientRect(); return { x: b.x + Math.min(b.width / 2, 200), y: b.y + b.height / 2 }`));
-    const frame = await this.code.eval(`(() => { const b = [...document.querySelectorAll("iframe")].map((f) => f.getBoundingClientRect()).find((b) => b.width > 200 && b.height > 200 && b.x >= 0); return { x: b.x, y: b.y } })()`);
+      this.eval<Point | null>(`const e = ${expression}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); await new Promise((r) => setTimeout(r, 50)); const b = e.getBoundingClientRect(); return { x: b.x + Math.min(b.width / 2, 200), y: b.y + b.height / 2 }`));
+    const frame = await this.code.eval<Point>(`(() => { const b = [...document.querySelectorAll("iframe")].map((f) => f.getBoundingClientRect()).find((b) => b.width > 200 && b.height > 200 && b.x >= 0); return { x: b.x, y: b.y } })()`);
     return { x: frame.x + box.x, y: frame.y + box.y };
   }
   async click(expression: string, modifiers = 0) {
@@ -90,7 +107,7 @@ export class Editor {
     const over = await this.locate(cell);
     await this.code.mouse("mouseMoved", over.x, over.y);
     const grip = await this.locate(`has(".grip").filter((g) => !g.hidden)[${kind === "row" ? 0 : 1}]`);
-    const to = await this.eval(`const b = (${target}).getBoundingClientRect(); return { w: b.width, h: b.height }`);
+    const to = await this.eval<{ w: number; h: number }>(`const b = (${target}).getBoundingClientRect(); return { w: b.width, h: b.height }`);
     const at = await this.locate(target);
     await this.code.mouse("mouseMoved", grip.x, grip.y);
     await this.code.mouse("mousePressed", grip.x, grip.y);
@@ -128,8 +145,8 @@ export class VSCode {
     return code;
   }
 
-  eval(expression: string) {
-    return this.page.eval(expression);
+  eval<T>(expression: string) {
+    return this.page.eval<T>(expression);
   }
 
   /** ファイルを開き、そのエディタの準備ができるまで待つ。text はその文書だけにある文字。 */
@@ -139,7 +156,7 @@ export class VSCode {
     await until(`${name} をエディタで開く`, async () => {
       if (!(await this.eval(`document.querySelector(".tab.active")?.textContent.includes(${label})`))) {
         // ファイルが増えると一覧の行がずれ、隣のファイルを押すことがある。目的のファイルが開くまで繰り返す。
-        const box = await this.eval(`(() => { const b = [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].find((e) => e.textContent.trim().startsWith(${label}))?.getBoundingClientRect(); return b && { x: b.x + 80, y: b.y + b.height / 2 } })()`);
+        const box = await this.eval<Point | undefined>(`(() => { const b = [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].find((e) => e.textContent.trim().startsWith(${label}))?.getBoundingClientRect(); return b && { x: b.x + 80, y: b.y + b.height / 2 } })()`);
         if (box) await this.click(box.x, box.y);
       } else if (await shows("ソースを表示")) return true;
       // まっさらな環境の初回は、拡張が読み込まれる前にソースとして開くことがある。
@@ -211,7 +228,7 @@ export class VSCode {
     // 起動直後はボタンが増えて位置がずれるので、落ち着いてから押す。
     let last = "";
     const box = await until(`右上に「${label}」がある`, async () => {
-      const now = await this.eval(`(() => { const e = [...document.querySelectorAll(".editor-actions .action-label")].find((e) => e.getAttribute("aria-label")?.includes(${JSON.stringify(label)})); const b = e?.getBoundingClientRect(); return b?.width ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null })()`);
+      const now = await this.eval<Point | null>(`(() => { const e = [...document.querySelectorAll(".editor-actions .action-label")].find((e) => e.getAttribute("aria-label")?.includes(${JSON.stringify(label)})); const b = e?.getBoundingClientRect(); return b?.width ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null })()`);
       const settled = now && JSON.stringify(now) === last;
       last = JSON.stringify(now);
       if (!settled) await sleep(250);
@@ -221,10 +238,10 @@ export class VSCode {
   }
   async screenshot(path: string) {
     const { result } = await this.page.send("Page.captureScreenshot", { format: "png" });
-    await Bun.write(path, Buffer.from(result.data, "base64"));
+    await Bun.write(path, Buffer.from(result?.data ?? "", "base64"));
   }
   async close() {
-    const version: any = await (await fetch(`http://127.0.0.1:${this.port}/json/version`)).json();
+    const version = (await (await fetch(`http://127.0.0.1:${this.port}/json/version`)).json()) as Page;
     const browser = await Target.connect(version.webSocketDebuggerUrl);
     void browser.send("Browser.close");
     await until("VS Codeの終了", async () => fetch(`http://127.0.0.1:${this.port}/json`).then(() => false, () => true));
@@ -239,6 +256,6 @@ export class VSCode {
   }
 }
 
-async function list(port: number): Promise<any[]> {
-  return (await fetch(`http://127.0.0.1:${port}/json`)).json() as Promise<any[]>;
+async function list(port: number): Promise<Page[]> {
+  return (await fetch(`http://127.0.0.1:${port}/json`)).json() as Promise<Page[]>;
 }
