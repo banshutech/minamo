@@ -1,11 +1,15 @@
 {
-  "name": "md-editor",
-  "displayName": "Markdownエディタ",
+  "name": "minamo",
+  "displayName": "Minamo",
   "description": "HTML表もMarkdownの表も、その場でセルを編集できるMarkdownエディタ",
-  "version": "0.5.0",
-  "publisher": "local",
+  "version": "0.6.0",
+  "publisher": "banshutech",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "GPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/banshutech/minamo.git"
+  },
   "engines": {
     "vscode": "^1.150.0"
   },
@@ -17,19 +21,19 @@
   "contributes": {
     "commands": [
       {
-        "command": "mdEditor.showSource",
+        "command": "minamo.showSource",
         "title": "ソースを表示",
         "category": "Markdown",
         "icon": "$(code)"
       },
       {
-        "command": "mdEditor.showEditor",
+        "command": "minamo.showEditor",
         "title": "エディタで表示",
         "category": "Markdown",
         "icon": "$(edit)"
       },
       {
-        "command": "mdEditor.showRenderedDiff",
+        "command": "minamo.showRenderedDiff",
         "title": "整形した差分を表示",
         "category": "Markdown",
         "icon": "$(open-preview)"
@@ -38,57 +42,57 @@
     "menus": {
       "editor/title": [
         {
-          "command": "mdEditor.showSource",
+          "command": "minamo.showSource",
           "group": "navigation@1",
-          "when": "activeCustomEditorId == 'mdEditor.editor'"
+          "when": "activeCustomEditorId == 'minamo.editor'"
         },
         {
-          "command": "mdEditor.showEditor",
+          "command": "minamo.showEditor",
           "group": "navigation@1",
           "when": "activeEditor == 'workbench.editors.files.textFileEditor' && resourceLangId == markdown"
         },
         {
-          "command": "mdEditor.showRenderedDiff",
+          "command": "minamo.showRenderedDiff",
           "group": "navigation@1",
           "when": "activeEditor == 'workbench.editors.textDiffEditor' && resourceLangId == markdown"
         }
       ],
       "commandPalette": [
         {
-          "command": "mdEditor.showSource",
-          "when": "activeCustomEditorId == 'mdEditor.editor'"
+          "command": "minamo.showSource",
+          "when": "activeCustomEditorId == 'minamo.editor'"
         },
         {
-          "command": "mdEditor.showEditor",
+          "command": "minamo.showEditor",
           "when": "activeEditor == 'workbench.editors.files.textFileEditor' && resourceLangId == markdown"
         },
         {
-          "command": "mdEditor.showRenderedDiff",
+          "command": "minamo.showRenderedDiff",
           "when": "activeEditor == 'workbench.editors.textDiffEditor' && resourceLangId == markdown"
         }
       ]
     },
     "keybindings": [
       {
-        "command": "mdEditor.showSource",
+        "command": "minamo.showSource",
         "key": "ctrl+alt+m",
-        "when": "activeCustomEditorId == 'mdEditor.editor'"
+        "when": "activeCustomEditorId == 'minamo.editor'"
       },
       {
-        "command": "mdEditor.showEditor",
+        "command": "minamo.showEditor",
         "key": "ctrl+alt+m",
         "when": "activeEditor == 'workbench.editors.files.textFileEditor' && resourceLangId == markdown"
       },
       {
-        "command": "mdEditor.showRenderedDiff",
+        "command": "minamo.showRenderedDiff",
         "key": "ctrl+alt+m",
         "when": "activeEditor == 'workbench.editors.textDiffEditor' && resourceLangId == markdown"
       }
     ],
     "customEditors": [
       {
-        "viewType": "mdEditor.editor",
-        "displayName": "Markdownエディタ",
+        "viewType": "minamo.editor",
+        "displayName": "Minamo",
         "selector": [
           {
             "filenamePattern": "*.md"
@@ -109,7 +113,7 @@
     "test": "bun test ./test",
     "build": "bun build.ts",
     "e2e": "bun run build && bun e2e/run.ts",
-    "package": "bun run build && bunx @vscode/vsce package --no-dependencies --skip-license --allow-missing-repository"
+    "package": "bun run build && bunx @vscode/vsce package --no-dependencies"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.4",

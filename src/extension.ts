@@ -5,7 +5,7 @@ import type { FromHost, ToHost } from "./protocol";
 import { minimalReplace } from "./table";
 import { applyWire } from "./webview/sync";
 
-const EDITOR = "mdEditor.editor";
+const EDITOR = "minamo.editor";
 const RENDERED_DIFF = "vscode.markdown.preview.editor";
 
 /** エディタとソースを切り替えたときに、読んでいた場所を引き継ぐ。 */
@@ -24,7 +24,7 @@ export function activate(context: vscode.ExtensionContext) {
       for (const post of editors.values()) post({ type: "imagesChanged" });
     }),
     vscode.window.registerCustomEditorProvider(EDITOR, new Provider(context.extensionUri, context.globalState), { webviewOptions: { retainContextWhenHidden: true } }),
-    vscode.commands.registerCommand("mdEditor.showSource", async () => {
+    vscode.commands.registerCommand("minamo.showSource", async () => {
       const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
       const line = input instanceof vscode.TabInputCustom ? topLines.get(input.uri.toString()) : undefined;
       await reopen("default");
@@ -35,7 +35,7 @@ export function activate(context: vscode.ExtensionContext) {
         editor.revealRange(new vscode.Range(at, at), vscode.TextEditorRevealType.AtTop);
       }
     }),
-    vscode.commands.registerCommand("mdEditor.showEditor", async () => {
+    vscode.commands.registerCommand("minamo.showEditor", async () => {
       const editor = vscode.window.activeTextEditor;
       const line = editor?.visibleRanges[0]?.start.line;
       if (editor && line !== undefined) {
@@ -46,7 +46,7 @@ export function activate(context: vscode.ExtensionContext) {
       }
       await reopen(EDITOR);
     }),
-    vscode.commands.registerCommand("mdEditor.showRenderedDiff", () => reopen(RENDERED_DIFF)),
+    vscode.commands.registerCommand("minamo.showRenderedDiff", () => reopen(RENDERED_DIFF)),
   );
 }
 
@@ -133,7 +133,7 @@ class Provider implements vscode.CustomTextEditorProvider {
       web.onDidReceiveMessage((m: ToHost) => {
         queue = queue.then(() => handle(m)).catch((e: unknown) => {
           console.error(e);
-          void vscode.window.showErrorMessage(`Markdownエディタ: ${e instanceof Error ? e.message : String(e)}`);
+          void vscode.window.showErrorMessage(`Minamo: ${e instanceof Error ? e.message : String(e)}`);
         });
       }),
       vscode.workspace.onDidChangeTextDocument((e) => {

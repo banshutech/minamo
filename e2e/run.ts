@@ -21,7 +21,7 @@ async function worker() {
       console.log(`成功  ${name}\n${log.map((l) => `        ${l}`).join("\n")}`);
     } catch (e) {
       failed++;
-      const shot = join(tmpdir(), `md-editor-e2e-${name}.png`);
+      const shot = join(tmpdir(), `minamo-e2e-${name}.png`);
       await code?.screenshot(shot).catch(() => {});
       console.log(`失敗  ${name}: ${log.at(-1) ?? "起動"}\n${e instanceof Error ? e.message : String(e)}\n画面: ${shot}`);
     } finally {

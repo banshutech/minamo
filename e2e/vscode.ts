@@ -127,7 +127,7 @@ export class VSCode {
   private constructor(readonly dir: string, private readonly port: number, private readonly page: Target) {}
 
   static async launch(port: number, files: Record<string, string>, args: (dir: string) => string[] = () => []) {
-    const dir = await mkdtemp(join(tmpdir(), "md-editor-e2e-"));
+    const dir = await mkdtemp(join(tmpdir(), "minamo-e2e-"));
     await mkdir(join(dir, "user/User"), { recursive: true });
     await Bun.write(join(dir, "user/User/settings.json"), JSON.stringify({
       "workbench.startupEditor": "none", "security.workspace.trust.enabled": false, "update.mode": "none", "telemetry.telemetryLevel": "off",
@@ -170,7 +170,7 @@ export class VSCode {
   /** 開いているエディタのうち、text を含むもの。 */
   editor(text: string): Promise<Editor> {
     return until(`エディタに「${text}」が出る`, async () => {
-      for (const t of (await list(this.port)).filter((t) => t.type === "iframe" && /extensionId=local\.md-editor/.test(t.url))) {
+      for (const t of (await list(this.port)).filter((t) => t.type === "iframe" && /extensionId=banshutech\.minamo/.test(t.url))) {
         const target = await Target.connect(t.webSocketDebuggerUrl);
         const e = new Editor(this, target);
         const ok = await e.eval(`return d.visibilityState === "visible" && !!d.querySelector(".cm-content")?.innerText.includes(${JSON.stringify(text)})`).catch(() => false);

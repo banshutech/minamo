@@ -1,6 +1,6 @@
-# Markdownエディタ
+# Minamo
 
-HTML表もMarkdownの表も、その場でセルを編集できるVS Code拡張です。`.md` を開くと、このエディタで開きます。
+HTML表もMarkdownの表も、その場でセルを編集できる、VS CodeのMarkdownエディタです。名前は「水面」から取りました。Markdownの記号はふだん水面の下にあり、カーソルを置いた所だけ浮かびます。`.md` を開くと、このエディタで開きます。
 
 ## 使い方
 
@@ -52,3 +52,7 @@ bun run package  # .vsix を作る
 [repo-check](https://github.com/banshutech/repo-check) で、型・lint・秘密情報をまとめて検査できます。
 
 アイコンは [Codicons](https://github.com/microsoft/vscode-codicons)（Microsoft、CC BY 4.0）です。
+
+## ライセンス
+
+[GPL-3.0-or-later](LICENSE)
