@@ -11,6 +11,10 @@
 - Claudeやgitが書き換えた行には、印が付きます。
 - `Ctrl+Alt+M` で、ソース表示や整形した差分と切り替えます。
 
+## インストール
+
+[Releases](https://github.com/banshutech/minamo/releases) から `.vsix` をダウンロードし、VS Codeで「VSIXからのインストール...」を実行します。
+
 ## 開発
 
 [Bun](https://bun.sh/) と [repo-check](https://github.com/banshutech/repo-check) を使います。
@@ -21,6 +25,8 @@ bun run check    # コミットの前に。repo-check と、本物のVS Codeを�
 bun run demo     # 使い方の動画を demo/ に作る。ffmpeg を使う
 bun run package  # .vsix を作る
 ```
+
+`git config core.hooksPath .githooks` を一度実行しておくと、コミットのたびに、手元のVS Code Insidersに入れ直します。`v0.6.3` のようなタグをpushすると、Releasesに公開します。
 
 ## ライセンス
 

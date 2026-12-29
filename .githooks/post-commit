@@ -1,0 +1,10 @@
+#!/bin/sh
+# rebase 中は、作り直すコミットの数だけ入れ直しが走るので飛ばす
+if [ -d "$(git rev-parse --git-path rebase-merge)" ] || [ -d "$(git rev-parse --git-path rebase-apply)" ]; then
+    exit 0
+fi
+
+if ! bun run package || ! code-insiders --install-extension "$(ls -t minamo-*.vsix | head -n 1)" --force; then
+    echo "Minamo を入れ直せませんでした。コミットは残り、VS Code は前の版のままです" >&2
+    exit 1
+fi

@@ -1,0 +1,33 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - name: タグと package.json のバージョンが同じか
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version package.json)"
+      - run: bun install --frozen-lockfile
+      - run: bun run test
+      - run: bun run package
+      - name: 前のリリースからの変更点
+        run: |
+          if previous=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^"); then
+            git log --format='- %s' "$previous..$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          else
+            echo "最初の公開版です。" > "$RUNNER_TEMP/notes.md"
+          fi
+      - name: 公開
+        run: gh release create "$GITHUB_REF_NAME" ./*.vsix --verify-tag --title "Minamo ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }}
