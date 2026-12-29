@@ -79,7 +79,7 @@ const d = document.querySelector("iframe").contentDocument, w = d.defaultView;
 const has = (s) => [...d.querySelectorAll(s)];
 const cell = (t) => has("td, th").find((e) => e.textContent.trim() === t);
 const line = (t) => has(".cm-line").find((e) => e.textContent.includes(t));
-const button = (t) => has("#bar button").find((e) => e.textContent === t);
+const button = (t) => has("#bar button, #table-bar button, .find button").find((e) => e.getAttribute("aria-label") === t);
 const heading = (t) => has("nav button").find((e) => e.textContent.includes(t));
 `;
 

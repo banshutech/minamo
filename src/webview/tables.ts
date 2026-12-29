@@ -177,6 +177,13 @@ export function focusTable(view: EditorView, pos: number, run: (grid: Grid) => v
   });
 }
 
+/** pos が表の中なら、そのセルを編集する。 */
+export function enterTable(view: EditorView, pos: number): boolean {
+  const cell = tableAt(view.state, pos)?.rows.flat().find((c) => c.start <= pos && pos <= c.end);
+  if (cell) focusTable(view, pos, (grid) => grid.focus(cell.r, cell.c));
+  return !!cell;
+}
+
 const afterDraw = (view: EditorView, run: () => void) => view.requestMeasure({ read: () => {}, write: () => void setTimeout(run) });
 
 /** 表のすぐ下に書くと表の一部になってしまうので、書き始めたときに空行を挟む。 */

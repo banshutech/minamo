@@ -2,7 +2,7 @@
 import { canMove, type Move, type Op, type Rect } from "../table";
 import { ask, type Choice, notify } from "./dialogs";
 import { drawFormulas, undrawn } from "./draw";
-import type { Format } from "./formats";
+import type { Format, Tag } from "./formats";
 
 export interface CellSpec {
   tag: "td" | "th";
@@ -31,11 +31,17 @@ const MOVES: Record<string, [Move["kind"], -1 | 1]> = {
   ArrowUp: ["moveRows", -1], ArrowDown: ["moveRows", 1], ArrowLeft: ["moveCols", -1], ArrowRight: ["moveCols", 1],
 };
 
+/** 同じ書式を表す要素。 */
+const SAME: Record<Tag, string> = { strong: "strong, b", em: "em, i", del: "del, s, strike", code: "code", a: "a" };
+
 /** いま編集している表。ツールバーが使う。 */
 export let active: Grid | undefined;
-let changed = () => {};
+const listeners: (() => void)[] = [];
+const changed = () => {
+  for (const f of listeners) f();
+};
 const activate = (grid: Grid | undefined) => (active = grid);
-export const onActiveChange = (f: () => void) => (changed = f);
+export const onActiveChange = (f: () => void) => void listeners.push(f);
 
 export class Grid {
   readonly dom = document.createElement("table");
@@ -157,6 +163,11 @@ export class Grid {
   /** 選んでいる範囲。なければ、カーソルのあるセル。 */
   get target(): Rect | undefined {
     return this.picked ?? (this.current?.isConnected ? this.rectOf(this.current) : undefined);
+  }
+
+  /** カーソルのあるセル。 */
+  get cell(): HTMLElement | undefined {
+    return this.current?.isConnected ? this.current : undefined;
   }
 
   get canMerge() {
@@ -289,7 +300,7 @@ export class Grid {
     this.run({ kind: "clear", rect: a }, a.r1, a.c1);
   }
 
-  wrap(tag: "code" | "strong" | "a") {
+  wrap(tag: Tag) {
     const el = this.current;
     const selection = getSelection();
     if (!el || !selection?.rangeCount || !el.contains(selection.anchorNode)) return;
@@ -301,7 +312,7 @@ export class Grid {
       return;
     }
     const node = selection.anchorNode instanceof Element ? selection.anchorNode : selection.anchorNode!.parentElement!;
-    const outer = node.closest(tag === "strong" ? "strong, b" : tag);
+    const outer = node.closest(SAME[tag]);
     if (outer && el.contains(outer)) {
       if (tag === "a") void this.editLink(el, outer);
       else {
@@ -428,6 +439,7 @@ export class Grid {
       if (key === "enter") this.addRow(!e.shiftKey);
       else if (key === "e") this.wrap("code");
       else if (key === "b") this.wrap("strong");
+      else if (key === "i") this.wrap("em");
       else if (key === "k") this.wrap("a");
       else return false;
       return true;

@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { type Colors, pickColors, readRules } from "./colors";
 import { listFiles, missingLinks, openLink } from "./links";
 import type { FromHost, ToHost } from "./protocol";
 import { minimalReplace } from "./table";
@@ -49,6 +50,27 @@ export function activate(context: vscode.ExtensionContext) {
   );
 }
 
+/** 使用中のテーマが、見出しやコードに付けている色。読めなければ、画面側の代わりの色を使う。 */
+async function themeColors(id: string): Promise<Colors> {
+  interface Theme {
+    id?: string;
+    label: string;
+    path: string;
+  }
+  for (const { extensionUri, packageJSON } of vscode.extensions.all) {
+    const { contributes } = packageJSON as { contributes?: { themes?: Theme[] } };
+    const theme = contributes?.themes?.find((t) => (t.id ?? t.label) === id);
+    if (!theme) continue;
+    try {
+      const read = async (path: string) => new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(extensionUri, path)));
+      return pickColors(await readRules(theme.path.replace(/^\.\//, ""), read));
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  return {};
+}
+
 const lf = (s: string) => s.replace(/\r\n/g, "\n");
 
 class Provider implements vscode.CustomTextEditorProvider {
@@ -77,9 +99,11 @@ class Provider implements vscode.CustomTextEditorProvider {
         case "ready": {
           const anchor = pendingJump?.key === key ? pendingJump.id : undefined;
           pendingJump = undefined;
-          post({ type: "open", ...document.reset(), line: topLines.get(key), anchor, outline: this.settings.get("outline", true) });
+          post({ type: "open", ...document.reset(), line: topLines.get(key), anchor, outline: this.settings.get("outline", true), colors: await themeColors(m.theme) });
           return checkLinks(0);
         }
+        case "theme":
+          return post({ type: "colors", colors: await themeColors(m.theme) });
         case "edit":
           return document.edit(m);
         case "save":

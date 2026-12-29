@@ -1,47 +1,77 @@
 html, body { height: 100%; }
 body { display: flex; flex-direction: column; margin: 0; padding: 0; color: var(--vscode-editor-foreground); background: var(--vscode-editor-background); }
-#bar { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 5px 12px; border-bottom: 1px solid var(--vscode-panel-border); font: 12px var(--vscode-font-family); }
-.group { display: flex; }
-.group span { padding: 3px 2px; color: var(--vscode-descriptionForeground); }
-.group.off span { opacity: 0.5; }
-.group + .group { padding-left: 10px; border-left: 1px solid var(--vscode-panel-border); }
-button { padding: 3px 7px; border: 0; border-radius: 4px; color: var(--vscode-foreground); background: transparent; font: inherit; white-space: nowrap; cursor: pointer; }
+#bar, #table-bar { display: flex; align-items: center; font: 12px var(--vscode-font-family); }
+#bar { flex-wrap: wrap; padding: 3px 8px; border-bottom: 1px solid var(--vscode-panel-border); }
+#table-bar { position: absolute; z-index: 10; padding: 0 4px; border: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border)); border-radius: 6px; background: var(--vscode-editorWidget-background); box-shadow: 0 2px 8px var(--vscode-widget-shadow); }
+#table-bar[hidden], #table-bar.away { display: none; }
+.group { display: flex; align-items: center; gap: 1px; }
+.group span { padding: 0 4px; color: var(--vscode-descriptionForeground); }
+.group + .group { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--vscode-panel-border); }
+button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 24px; height: 24px; padding: 0 4px; border: 0; border-radius: 5px; color: var(--vscode-icon-foreground, var(--vscode-foreground)); background: transparent; font: inherit; white-space: nowrap; cursor: pointer; }
 button:hover:enabled { background: var(--vscode-toolbar-hoverBackground); }
+button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
 button:disabled { opacity: 0.4; cursor: default; }
+#table-bar button { height: 22px; }
+button svg { flex: none; width: 16px; height: 16px; }
+/* 乗せたら、何のボタンかをすぐ見せる。 */
+[data-tip]:hover::after { content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; padding: 3px 8px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-panel-border)); border-radius: 4px; color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground)); background: var(--vscode-editorHoverWidget-background); font: 12px var(--vscode-font-family); white-space: pre; pointer-events: none; }
+.find [data-tip]:hover::after { left: auto; right: 0; }
+[aria-expanded="true"]::after { display: none; }
+.menu { position: relative; }
+.menu > button:has(svg:only-child) { min-width: 64px; justify-content: space-between; padding-left: 8px; }
+.menu > button > svg:last-child { width: 12px; }
+.items { position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; min-width: 170px; padding: 4px; border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border)); border-radius: 6px; color: var(--vscode-menu-foreground); background: var(--vscode-menu-background); box-shadow: 0 2px 8px var(--vscode-widget-shadow); }
+.items[hidden] { display: none; }
+.items button { display: flex; justify-content: space-between; gap: 24px; width: 100%; height: 26px; padding: 0 8px; color: inherit; }
+.items button:hover:enabled { color: var(--vscode-menu-selectionForeground); background: var(--vscode-menu-selectionBackground); }
+.items small { color: var(--vscode-descriptionForeground); font-size: 11px; }
 #notice { padding: 6px 12px; background: var(--vscode-inputValidation-warningBackground, var(--vscode-editorWidget-background)); font: 12px var(--vscode-font-family); }
 #notice:empty { display: none; }
 input:not([type="checkbox"]) { min-width: 40%; padding: 2px 6px; border: 1px solid var(--vscode-focusBorder); color: var(--vscode-input-foreground); background: var(--vscode-input-background); font: inherit; }
 
 #main { flex: 1; display: flex; min-height: 0; }
-#root { flex: 1; min-width: 0; }
+#root { position: relative; flex: 1; min-width: 0; overflow: hidden; }
 nav { flex: 0 0 220px; overflow-y: auto; padding: 10px 0; border-right: 1px solid var(--vscode-panel-border); font: 12px var(--vscode-font-family); }
 nav[hidden] { display: none; }
-nav button { display: block; width: 100%; overflow: hidden; border-radius: 0; color: var(--vscode-descriptionForeground); text-align: left; text-overflow: ellipsis; }
+nav button { display: block; width: 100%; height: auto; padding: 3px 10px; overflow: hidden; border-radius: 0; color: var(--vscode-descriptionForeground); text-align: left; text-overflow: ellipsis; }
 nav button[aria-current] { color: var(--vscode-foreground); box-shadow: inset 2px 0 var(--vscode-focusBorder); }
 @media (max-width: 700px) { nav { display: none; } }
 button[aria-pressed="true"] { background: var(--vscode-toolbar-hoverBackground); }
 .cm-tooltip { border: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border)) !important; color: var(--vscode-foreground) !important; background: var(--vscode-editorWidget-background) !important; }
 .cm-tooltip-autocomplete li[aria-selected] { color: var(--vscode-list-activeSelectionForeground) !important; background: var(--vscode-list-activeSelectionBackground) !important; }
 .cm-editor { height: 100%; outline: none !important; }
-.cm-editor .cm-scroller { font-family: var(--vscode-markdown-font-family, var(--vscode-font-family)); font-size: var(--vscode-markdown-font-size, 14px); line-height: 1.7; }
+.cm-editor .cm-scroller { font-family: var(--vscode-markdown-font-family, var(--vscode-font-family)); font-size: 15px; line-height: 1.7; }
 .cm-editor .cm-line { padding: 0; }
-.cm-content { max-width: 920px; margin: 0 auto; padding: 24px 32px 50vh !important; caret-color: var(--vscode-editorCursor-foreground); }
+.cm-content { max-width: 920px; margin: 0 auto; padding: 44px 32px 50vh !important; caret-color: var(--vscode-editorCursor-foreground); }
 .cm-cursor { border-left-color: var(--vscode-editorCursor-foreground, currentColor) !important; border-left-width: 2px !important; }
 .cm-selectionBackground { background: var(--vscode-editor-selectionBackground) !important; }
 .cm-panels { color: var(--vscode-foreground) !important; background: var(--vscode-editorWidget-background) !important; border-color: var(--vscode-panel-border) !important; }
-.cm-editor .cm-panel.cm-search { padding: 6px 28px 6px 12px; font: 12px var(--vscode-font-family); }
-.cm-editor .cm-panel.cm-search input, .cm-editor .cm-panel.cm-search button, .cm-editor .cm-panel.cm-search label { font-size: 12px; }
-.cm-editor .cm-panel.cm-search .cm-textfield { min-width: 16em; padding: 3px 6px; border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); color: var(--vscode-input-foreground); background: var(--vscode-input-background); }
-.cm-editor .cm-panel.cm-search .cm-textfield:focus { outline: 1px solid var(--vscode-focusBorder); }
-.cm-editor .cm-panel.cm-search .cm-button { padding: 3px 8px; border: 0; color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
-.cm-editor .cm-panel.cm-search [name="close"] { color: var(--vscode-foreground); font-size: 16px; }
+/* 検索欄。VS Codeと同じく、本文を押し下げずに右上に重ねる。 */
+.cm-panels.cm-panels-top { position: absolute; left: auto; right: 18px; top: 4px; z-index: 20; max-width: calc(100% - 24px); border: 1px solid var(--vscode-editorWidget-border, transparent) !important; border-radius: 6px; box-shadow: 0 0 8px 2px var(--vscode-widget-shadow); }
+.find { display: flex; padding: 4px; font: 13px var(--vscode-font-family); }
+.find .chevron { align-self: stretch; height: auto; min-width: 18px; padding: 0 1px; margin-right: 3px; }
+.find .row { display: flex; align-items: center; gap: 2px; }
+.find .row + .row { margin-top: 4px; }
+.find .row[hidden] { display: none; }
+.find .field { display: flex; align-items: center; box-sizing: border-box; width: 220px; height: 26px; padding-right: 2px; border: 1px solid var(--vscode-input-border, transparent); border-radius: 4px; background: var(--vscode-input-background); }
+.find .field:focus-within { border-color: var(--vscode-focusBorder); }
+.find .field input { flex: 1; min-width: 0; height: 100%; box-sizing: border-box; padding: 0 6px; border: 0; outline: none; }
+.find .field input::placeholder { color: var(--vscode-input-placeholderForeground); }
+.find .field button { min-width: 20px; height: 20px; padding: 0 2px; }
+.find .field button[aria-pressed="true"] { color: var(--vscode-inputOption-activeForeground); background: var(--vscode-inputOption-activeBackground); box-shadow: inset 0 0 0 1px var(--vscode-inputOption-activeBorder, transparent); }
+.find output { min-width: 78px; padding: 0 4px; font-size: 12px; white-space: nowrap; }
+.find output.none { color: var(--vscode-errorForeground); }
+::highlight(find) { background-color: var(--vscode-editor-findMatchHighlightBackground); }
 .cm-searchMatch { background: var(--vscode-editor-findMatchHighlightBackground) !important; }
 .cm-searchMatch-selected { background: var(--vscode-editor-findMatchBackground) !important; }
 
-.h { font-weight: 600; line-height: 1.4; }
-.cm-editor .h1 { padding: 0.5em 0 0.2em; border-bottom: 1px solid var(--vscode-panel-border); font-size: 1.75em; }
-.cm-editor .h2 { padding: 0.7em 0 0.1em; font-size: 1.4em; }
-.cm-editor .h3 { padding: 0.5em 0 0; font-size: 1.18em; }
+/* 本文の見た目。余白と大きさはGitHubに寄せ、色はテーマに合わせる。段落の間は空行がそのまま入るので、見出しの余白は控えめにする。 */
+.h { font-weight: 600; line-height: 1.35; color: var(--md-heading, inherit); }
+.cm-editor .h1 { padding: 0.1em 0 0.25em; border-bottom: 1px solid var(--vscode-panel-border); font-size: 1.9em; }
+.cm-editor .h2 { padding: 0.35em 0 0.25em; border-bottom: 1px solid var(--vscode-panel-border); font-size: 1.5em; }
+.cm-editor .h3 { padding: 0.3em 0 0; font-size: 1.25em; }
+.cm-editor .h4 { padding: 0.2em 0 0; font-size: 1.05em; }
+.cm-editor .h5, .cm-editor .h6 { font-size: 0.95em; }
 .strong { font-weight: 700; }
 .em { font-style: italic; }
 .del { text-decoration: line-through; }
@@ -49,15 +79,15 @@ button[aria-pressed="true"] { background: var(--vscode-toolbar-hoverBackground);
 .link:hover, a:hover { text-decoration: underline; }
 .marker, .html { color: var(--vscode-descriptionForeground); }
 .dot, .none { font-size: 0; }
-.dot::before { content: "•"; font-size: var(--vscode-markdown-font-size, 14px); }
+.dot::before { content: "•"; font-size: 15px; }
 .indent { display: inline-block; text-indent: 0; text-align: right; white-space: pre; }
-.cm-editor .quote { padding-left: 1em; border-left: 3px solid var(--vscode-textBlockQuote-border, var(--vscode-panel-border)); color: var(--vscode-descriptionForeground); }
-.rule { background: linear-gradient(var(--vscode-panel-border), var(--vscode-panel-border)) center / 100% 1px no-repeat; }
-.code, td code, th code { padding: 1px 4px; border-radius: 3px; color: var(--vscode-textPreformat-foreground); background: var(--vscode-textPreformat-background); font-family: var(--vscode-editor-font-family); font-size: 0.92em; }
-.cm-editor .block { padding: 0 14px; color: var(--vscode-editor-foreground); background: var(--vscode-textCodeBlock-background); font-family: var(--vscode-editor-font-family); font-size: 0.95em; line-height: 1.55; }
+.cm-editor .quote { padding-left: 1em; border-left: 4px solid var(--vscode-textBlockQuote-border, var(--vscode-panel-border)); color: var(--md-quote, var(--vscode-descriptionForeground)); }
+.rule { background: linear-gradient(var(--vscode-panel-border), var(--vscode-panel-border)) center / 100% 3px no-repeat; }
+.code, td code, th code { padding: 0.15em 0.4em; border-radius: 5px; color: var(--md-code, var(--vscode-textPreformat-foreground)); background: var(--vscode-textPreformat-background); font-family: var(--vscode-editor-font-family); font-size: 0.88em; }
+.cm-editor .block { padding: 0 16px; color: var(--vscode-editor-foreground); background: var(--vscode-textCodeBlock-background); font-family: var(--vscode-editor-font-family); font-size: 0.9em; line-height: 1.55; }
 .cm-editor .fence { color: var(--vscode-descriptionForeground); font-size: 0.8em; }
-.first { border-radius: 5px 5px 0 0; }
-.last { border-radius: 0 0 5px 5px; }
+.first { border-radius: 6px 6px 0 0; }
+.last { border-radius: 0 0 6px 6px; }
 img { max-width: 100%; }
 
 .cm-line.changed, .cm-line.removed, .drawing.changed { position: relative; }
@@ -80,9 +110,9 @@ nav .changed::after { content: "●"; margin-left: 6px; color: var(--vscode-edit
 .drop { position: absolute; z-index: 1; background: var(--vscode-focusBorder); pointer-events: none; }
 .grip[hidden], .drop[hidden] { display: none; }
 table { border-collapse: collapse; }
-th, td { min-width: 2.5em; height: 1.6em; padding: 5px 10px; border: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border)); vertical-align: top; text-align: left; line-height: 1.6; overflow-wrap: anywhere; cursor: text; }
+th, td { min-width: 2.5em; height: 1.6em; padding: 5px 12px; scroll-margin: 44px 0; border: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border)); vertical-align: top; text-align: left; line-height: 1.6; overflow-wrap: anywhere; cursor: text; }
 th { font-weight: 600; background: var(--vscode-textCodeBlock-background); }
 td:focus, th:focus { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
-.found { background: var(--vscode-editor-findMatchBackground); }
+.found { outline: 2px solid var(--vscode-editor-findMatchBorder, var(--vscode-focusBorder)); outline-offset: -2px; }
 .picked { background: var(--vscode-editor-selectionBackground) !important; }
 .picking { user-select: none; }

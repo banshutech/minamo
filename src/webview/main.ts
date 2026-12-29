@@ -2,13 +2,13 @@ import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from
 import { commonmarkLanguage, markdown, markdownKeymap } from "@codemirror/lang-markdown";
 import { indentUnit } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
-import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { EditorState, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap } from "@codemirror/view";
 import { findAnchor } from "../anchor";
 import { extensions } from "../markdown";
 import type { FromHost } from "../protocol";
 import { changes, clearMarks, Remote } from "./changes";
+import { addLink, toggleMark } from "./commands";
 import { notice, notify } from "./dialogs";
 import { drawingView } from "./drawings";
 import { files, post, receiveFiles } from "./host";
@@ -18,10 +18,12 @@ import { live, reloadImages } from "./live";
 import { outline } from "./outline";
 import { keepFocus } from "./refocus";
 import { pasteHtml } from "./paste";
+import { findFromCell, finding, openFind } from "./search";
 import { Sync } from "./sync";
 import { structure, tables } from "./tables";
-import { phrases, theme } from "./theme";
-import { addLink, toggleMark, toolbar } from "./toolbar";
+import { tableBar } from "./tablebar";
+import { onThemeChange, setColors, theme, themeId } from "./theme";
+import { toolbar } from "./toolbar";
 
 const nav = document.createElement("nav");
 nav.setAttribute("aria-label", "見出し");
@@ -34,7 +36,7 @@ main.append(nav, root);
 let view: EditorView | undefined;
 let sync: Sync | undefined;
 
-const { bar, showOutline } = toolbar(() => view, () => {
+const { bar, refresh, showOutline } = toolbar(() => view, () => {
   setOutline(!!nav.hidden);
   post({ type: "outline", open: !nav.hidden });
 });
@@ -62,8 +64,7 @@ const editing: Extension = [
   EditorView.lineWrapping,
   indentUnit.of("  "),
   markdown({ base: commonmarkLanguage, extensions, codeLanguages: languages }),
-  search({ top: true }),
-  phrases,
+  finding,
   theme,
   tables,
   drawingView,
@@ -71,11 +72,13 @@ const editing: Extension = [
   live,
   linkCompletion((state) => state.field(structure).headings, files),
   outline(nav),
+  tableBar(root),
   keymap.of([
     { key: "Mod-b", run: does((v) => toggleMark(v, "strong")) },
+    { key: "Mod-i", run: does((v) => toggleMark(v, "em")) },
     { key: "Mod-e", run: does((v) => toggleMark(v, "code")) },
     { key: "Mod-k", run: does(addLink) },
-    ...markdownKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
+    ...markdownKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
   ]),
   EditorView.domEventHandlers({
     // 表計算ソフトは、表と一緒に、その画像も渡してくる。
@@ -89,11 +92,13 @@ const editing: Extension = [
   }),
   EditorView.updateListener.of((u) => {
     if (u.docChanged && !u.transactions.some((t) => t.annotation(Remote))) sync?.local(u.changes);
+    if (u.docChanged || u.selectionSet) refresh();
   }),
 ];
 
 function open(m: FromHost & { type: "open" }) {
   setOutline(m.outline);
+  setColors(m.colors);
   const state = EditorState.create({ doc: m.text, extensions: editing });
   sync = new Sync(state.doc, m.generation, (e) => post({ type: "edit", ...e }));
   view?.destroy();
@@ -158,6 +163,8 @@ window.addEventListener("message", ({ data: m }: MessageEvent<FromHost>) => {
       return jump(m.id);
     case "missingLinks":
       return markMissing(m.links);
+    case "colors":
+      return setColors(m.colors);
     case "imagesChanged":
       return view?.dispatch({ effects: reloadImages.of(null) });
   }
@@ -176,9 +183,13 @@ document.addEventListener("keydown", (e) => {
     }
     else if (inCell && key === "z") (e.shiftKey ? redo : undo)(view);
     else if (inCell && key === "y") redo(view);
-    else if (inCell && key === "f") openSearchPanel(view);
+    else if (inCell && (key === "f" || key === "h")) openFind(view, key === "h");
     else done = false;
     if (done) e.preventDefault();
+  }
+  else if (e.key === "F3" && view && !e.defaultPrevented) {
+    findFromCell(view, e.shiftKey);
+    e.preventDefault();
   }
   // ここで処理したキーを、VS Code側のショートカットとしても実行させない。
   if (e.defaultPrevented) e.stopPropagation();
@@ -206,4 +217,5 @@ window.addEventListener("click", (e) => {
 }, true);
 
 keepFocus(() => view?.contentDOM);
-post({ type: "ready" });
+onThemeChange(() => post({ type: "theme", theme: themeId() }));
+post({ type: "ready", theme: themeId() });

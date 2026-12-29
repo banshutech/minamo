@@ -5,7 +5,7 @@ import { applyPipeOp, encodeCell, needsHtml } from "../pipe";
 import { applyOp, type Op } from "../table";
 import { formula } from "./draw";
 
-type Tag = "strong" | "code" | "a";
+export type Tag = "strong" | "em" | "del" | "code" | "a";
 
 /** 文書の中の、表の範囲。 */
 export interface Place {
@@ -46,7 +46,7 @@ export const formats: Record<"html" | "pipe", Format> = {
     read: (cell) => cell.innerText.trim().replace(/\n/g, "<br>"),
     encode: same,
     lineBreak: () => document.createTextNode("<br>"),
-    marks: { strong: ["**", "**"], code: ["`", "`"], a: ["[", "](url)"] },
+    marks: { strong: ["**", "**"], em: ["*", "*"], del: ["~~", "~~"], code: ["`", "`"], a: ["[", "](url)"] },
     apply(text, place, op) {
       if (!needsHtml(op)) return applyPipeOp(text, place.start, place.end, op);
       const html = pipeToHtml(text, place);
