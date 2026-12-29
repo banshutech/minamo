@@ -488,6 +488,37 @@ export const scenarios: Record<string, Scenario> = {
       if (height < 40) throw new Error('折り返していないので、確かめられていない');
     },
   },
+  選んだ所の色: {
+    files: {
+      'pick.md': '# 選択\n\n段落と `文の中` のコード\n\n```sh\nbun install\n```\n\n終わり\n',
+    },
+    async run(code, step) {
+      const e = await code.open('pick.md', '選択');
+      const beside = async (text: string) => {
+        const { y } = await e.locate(`line("${text}")`);
+        const right = await e.eval<number>(`return line("${text}").getBoundingClientRect().right`);
+        const { x } = await e.locate(`d.body`);
+        const left = await e.eval<number>(
+          `const b = d.body.getBoundingClientRect(); return b.x + Math.min(b.width / 2, 200)`,
+        );
+        return code.pixel({ x: x - left + right - 24, y });
+      };
+      step('コードブロックの中でも、選択の色が見える');
+      await e.click(`line("終わり")`);
+      const before = [await beside('段落と'), await beside('bun install')];
+      if (before[0] === before[1]) throw new Error('コードブロックに背景がない');
+      await code.key('a', CTRL);
+      await until('どちらも色が変わる', async () => {
+        const [text, block] = [await beside('段落と'), await beside('bun install')];
+        return text !== before[0] && block !== before[1];
+      });
+      step('文の中のコードにも、選択の色が付く');
+      await e.until(
+        '色が付く',
+        `w.getComputedStyle(d.querySelector(".code .selected, .selected .code")).backgroundColor === w.getComputedStyle(d.querySelector(".cm-selectionBackground")).backgroundColor`,
+      );
+    },
+  },
   ボタン: {
     files: { 'format.md': '# ボタン\n\n文字を直す\n\n一\n二\n\n| 表 |\n| --- |\n| 値 |\n\n最後\n' },
     async run(code, step) {

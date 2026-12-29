@@ -84,7 +84,9 @@ button[aria-pressed="true"] { background: var(--vscode-toolbar-hoverBackground);
 .cm-editor .quote { padding-left: 1em; border-left: 4px solid var(--vscode-textBlockQuote-border, var(--vscode-panel-border)); color: var(--md-quote, var(--vscode-descriptionForeground)); }
 .rule { background: linear-gradient(var(--vscode-panel-border), var(--vscode-panel-border)) center / 100% 3px no-repeat; }
 .code, td code, th code { padding: 0.15em 0.4em; border-radius: 5px; color: var(--md-code, var(--vscode-textPreformat-foreground)); background: var(--vscode-textPreformat-background); font-family: var(--vscode-editor-font-family); font-size: 0.88em; }
-.cm-editor .block { padding: 0 16px; color: var(--vscode-editor-foreground); background: var(--vscode-textCodeBlock-background); font-family: var(--vscode-editor-font-family); font-size: 0.9em; line-height: 1.55; }
+.code .selected, .selected .code { background: var(--vscode-editor-selectionBackground); }
+.cm-editor .block { position: relative; padding: 0 16px; color: var(--vscode-editor-foreground); font-family: var(--vscode-editor-font-family); font-size: 0.9em; line-height: 1.55; }
+.cm-editor .block::after { content: ""; position: absolute; inset: 0; z-index: -10; border-radius: inherit; background: var(--vscode-textCodeBlock-background); }
 .cm-editor .fence { color: var(--vscode-descriptionForeground); font-size: 0.8em; }
 .first { border-radius: 6px 6px 0 0; }
 .last { border-radius: 0 0 6px 6px; }

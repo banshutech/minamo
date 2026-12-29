@@ -145,8 +145,14 @@ function build(view: EditorView): DecorationSet {
         else if (name === 'Strikethrough') {
           const [open, close] = node.node.getChildren('StrikethroughMark');
           if (close && open.to < close.from) out.push(mark('del').range(open.to, close.from));
-        } else if (name === 'InlineCode') out.push(mark('code').range(node.from, node.to));
-        else if (name === 'Image') {
+        } else if (name === 'InlineCode') {
+          out.push(mark('code').range(node.from, node.to));
+          for (const picked of selection.ranges) {
+            const start = Math.max(picked.from, node.from);
+            const end = Math.min(picked.to, node.to);
+            if (start < end) out.push(mark('selected').range(start, end));
+          }
+        } else if (name === 'Image') {
           const url = node.node.getChild('URL');
           if (url && !touches(node.from, node.to)) {
             const src = doc.sliceString(url.from, url.to).replace(/^<|>$/g, '');

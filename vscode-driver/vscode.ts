@@ -127,7 +127,7 @@ export class Editor {
   until(what: string, expression: string): Promise<unknown> {
     return until(what, () => this.eval(`return ${expression}`));
   }
-  private async locate(expression: string) {
+  async locate(expression: string): Promise<Point> {
     const box = await until(`要素がある: ${expression}`, () =>
       this.eval<Point | null>(
         `const e = ${expression}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); await new Promise((r) => setTimeout(r, 50)); const b = e.getBoundingClientRect(); return { x: b.x + Math.min(b.width / 2, 200), y: b.y + b.height / 2 }`,
@@ -432,6 +432,13 @@ export class VSCode {
     return async () => {
       await this.page.send('Page.stopScreencast');
     };
+  }
+  async pixel({ x, y }: Point): Promise<string> {
+    const { result } = await this.page.send('Page.captureScreenshot', {
+      format: 'png',
+      clip: { x, y, width: 1, height: 1, scale: 1 },
+    });
+    return result?.data ?? '';
   }
   async screenshot(path: string): Promise<void> {
     const { result } = await this.page.send('Page.captureScreenshot', { format: 'png' });
