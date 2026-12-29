@@ -66,6 +66,47 @@ const LARGE = (() => {
   return `# 大きな規約\n\n<table>\n<tr><th>分類</th><th>規約</th><th>内容</th><th>根拠</th></tr>\n${ids.map(row).join("\n")}\n</table>\n\n${ids.map(section).join("\n")}`;
 })();
 
+const DRAWINGS = `# 数式と図
+
+誤り率は $p \\approx 2^{-6}$ で、費用は $5 と $10 です。
+
+$$
+\\sum_{i=0}^{31} d_i = 240
+$$
+
+すぐ下の行
+
+\`\`\`mermaid
+flowchart LR
+  A[受付] --> B{確認}
+  B -->|よい| C[処理]
+  B -->|だめ| A
+\`\`\`
+
+図の下の行
+
+\`\`\`mermaid
+sequenceDiagram
+  PC->>nucleo: 指令
+  nucleo-->>PC: 状態
+\`\`\`
+
+\`\`\`mermaid
+flowchart LR
+  A[閉じていない --> B
+\`\`\`
+
+| 式 | 説明 |
+| --- | --- |
+| $\\frac{a}{b}$ | 比 |
+
+1. 項目
+
+   $$x^2 + y^2$$
+
+最後の行
+`;
+
 const changed = (before: string, after: string) => {
   const old = new Set(before.split("\n"));
   return after.split("\n").filter((l) => !old.has(l));
@@ -341,6 +382,52 @@ export const scenarios: Record<string, Scenario> = {
       const last = await code.open("index.md", "目次");
       await last.click(`has(".cm-content img").find((i) => i.naturalWidth > 0)`, CTRL);
       await until("図のタブが開く", () => code.eval(`[...document.querySelectorAll(".tab.active")].some((t) => t.textContent.includes("fig.svg"))`));
+    },
+  },
+  数式と図: {
+    files: { "draw.md": DRAWINGS },
+    async run(code, step) {
+      const e = await code.open("draw.md", "すぐ下の行");
+      const math = `d.querySelector(".drawing.math")`;
+      const flow = `has(".drawing.mermaid").find((b) => b.querySelector("svg") && b.textContent.includes("受付"))`;
+      step("数式と図が絵になり、金額はそのまま");
+      await e.until("数式が描かれる", `!!${math}?.querySelector(".katex-display") && has(".cm-line .formula .katex").length === 1`);
+      await e.until("図が描かれる", `!!${flow}`);
+      await e.until("金額は文字のまま", `line("誤り率は").textContent.includes("費用は $5 と $10 です")`);
+      step("描けない図は、理由と元の文字を見せる");
+      await e.until("理由が出る", `has(".drawing.mermaid").some((b) => b.querySelector("pre")?.textContent.includes("閉じていない") && b.querySelector(".error"))`);
+      step("表のセルの数式も描かれ、直すときは文字に戻る");
+      await e.click(`cell("比").previousElementSibling`);
+      await e.until("文字に戻る", `d.activeElement.textContent === "$\\\\frac{a}{b}$"`);
+      await code.key("End");
+      await code.type("+1");
+      await code.saved("セルだけが変わる", "draw.md", (s) => s === DRAWINGS.replace("$\\frac{a}{b}$", "$\\frac{a}{b}$+1"));
+      step("図をクリックすると文字になり、外に出ると絵に戻る");
+      await e.click(flow);
+      await e.until("文字になる", `!${flow} && !!line("A[受付]")`);
+      await e.click(`line("A[受付]")`);
+      await code.key("End");
+      await code.type("z");
+      await code.key("Backspace");
+      await e.click(`cell("比")`);
+      await e.until("表に移ると絵に戻る", `!!${flow}`);
+      step("上下キーで絵の中に入れる");
+      await e.click(`line("すぐ下の行")`);
+      await code.key("ArrowDown");
+      await code.key("ArrowDown");
+      await e.until("上から図に入る", `!${flow} && !!line("A[受付]")`);
+      await e.click(`line("すぐ下の行")`);
+      await code.key("ArrowUp");
+      await code.key("ArrowUp");
+      await e.until("下から数式に入る", `!${math} && !!line("\\\\sum_")`);
+      await code.key("ArrowUp");
+      await code.key("End");
+      await code.type(" + 1");
+      await code.key("ArrowDown");
+      await code.key("ArrowDown");
+      await code.key("ArrowDown");
+      await e.until("直した数式が描かれる", `!!${math}?.querySelector(".katex-display")`);
+      await code.saved("数式の行だけが変わる", "draw.md", (s) => same(changed(DRAWINGS, s).filter((l) => !l.startsWith("|")), ["\\sum_{i=0}^{31} d_i = 240 + 1"]));
     },
   },
   差分: {

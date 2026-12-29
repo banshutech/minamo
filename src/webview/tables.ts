@@ -2,7 +2,7 @@
 import { ensureSyntaxTree } from "@codemirror/language";
 import { ChangeSet, EditorState, type Extension, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
-import { type Heading, type Scan, scan } from "../document";
+import { type Drawing, type Heading, type Scan, scan } from "../document";
 import { parsePipe } from "../pipe";
 import { minimalReplace, TableError } from "../table";
 import { notify } from "./dialogs";
@@ -54,6 +54,7 @@ function readTables(text: string, found: Scan): TableSpec[] {
 
 interface Structure {
   headings: Heading[];
+  drawings: Drawing[];
   tables: TableSpec[];
   deco: DecorationSet;
 }
@@ -64,10 +65,10 @@ function read(state: EditorState): Structure {
   const found = scan(text, ensureSyntaxTree(state, state.doc.length, 1000) ?? undefined);
   const tables = readTables(text, found);
   const deco = Decoration.set(tables.map((t) => Decoration.replace({ widget: new TableWidget(t), block: true }).range(t.from, t.to)));
-  return { headings: found.headings, tables, deco };
+  return { headings: found.headings, drawings: found.drawings, tables, deco };
 }
 
-/** 文書の中の見出しと表。 */
+/** 文書の中の見出しと表、数式と図。 */
 export const structure = StateField.define<Structure>({
   create: read,
   update: (value, tr) => (tr.docChanged ? read(tr.state) : value),

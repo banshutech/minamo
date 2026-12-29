@@ -1,6 +1,7 @@
 // 文書の中から、表と見出しを探す。
-import type { Tree } from "@lezer/common";
+import type { SyntaxNode, Tree } from "@lezer/common";
 import { isMark, parse, renderCell, urlOf } from "./markdown";
+import { texOf } from "./math";
 import { encodeCell, newPipe, parsePipe } from "./pipe";
 import { newTable, parseTable, type Table, TableError } from "./table";
 
@@ -22,16 +23,26 @@ export interface Heading {
   from: number;
 }
 
+/** 絵にして見せるもの。独立した数式と、mermaidの図。 */
+export interface Drawing {
+  kind: "math" | "mermaid";
+  source: string;
+  /** 行の先頭から末尾まで。 */
+  from: number;
+  to: number;
+}
+
 export interface Scan {
   html: HtmlTable[];
   pipe: PipeTable[];
   headings: Heading[];
+  drawings: Drawing[];
 }
 
 const lineStart = (text: string, pos: number) => text.lastIndexOf("\n", pos - 1) + 1;
 
 export function scan(text: string, tree: Tree = parse(text)): Scan {
-  const result: Scan = { html: [], pipe: [], headings: [] };
+  const result: Scan = { html: [], pipe: [], headings: [], drawings: [] };
   let done = 0;
   tree.iterate({
     enter(node) {
@@ -56,11 +67,28 @@ export function scan(text: string, tree: Tree = parse(text)): Scan {
         done = scanHtml(text, Math.max(node.from, done), node.to, result.html);
         return false;
       }
+      if (node.name === "BlockMath" || node.name === "FencedCode") {
+        const drawing = readDrawing(text, node.node);
+        if (drawing) result.drawings.push(drawing);
+        return false;
+      }
       // 中に表や見出しを持てるのは、これらだけ。
       return /^(Document|Blockquote|BulletList|OrderedList|ListItem)$/.test(node.name);
     },
   });
   return result;
+}
+
+function readDrawing(text: string, node: SyntaxNode): Drawing | undefined {
+  const from = lineStart(text, node.from);
+  // 同じ行にほかの文字（引用の > など）があるときは、それを隠さないよう、ソースのまま見せる。
+  if (text.slice(from, node.from).trim()) return undefined;
+  if (node.name === "BlockMath") return { kind: "math", source: texOf(text.slice(node.from, node.to)), from, to: node.to };
+  const info = node.getChild("CodeInfo");
+  const language = info && text.slice(info.from, info.to).split(/\s/)[0].toLowerCase();
+  if ((language !== "mermaid" && language !== "math") || node.getChildren("CodeMark").length < 2) return undefined;
+  const source = node.getChildren("CodeText").map((c) => text.slice(c.from, c.to)).join("");
+  return source.trim() ? { kind: language, source, from, to: node.to } : undefined;
 }
 
 function scanHtml(text: string, from: number, to: number, out: HtmlTable[]): number {

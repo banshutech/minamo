@@ -9,6 +9,7 @@ import { findAnchor } from "../anchor";
 import { extensions } from "../markdown";
 import type { FromHost } from "../protocol";
 import { notice, notify } from "./dialogs";
+import { drawingView } from "./drawings";
 import { files, post, receiveFiles } from "./host";
 import { addImage } from "./images";
 import { linkCompletion } from "./links";
@@ -66,6 +67,7 @@ const editing: Extension = [
   phrases,
   theme,
   tables,
+  drawingView,
   live,
   linkCompletion((state) => state.field(structure).headings, files),
   outline(nav),

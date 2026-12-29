@@ -3,6 +3,9 @@ import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import { type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
+import { texOf } from "../math";
+import { draw } from "./draw";
+import { drawings } from "./drawings";
 import { structure } from "./tables";
 
 class Checkbox extends WidgetType {
@@ -39,6 +42,19 @@ class Picture extends WidgetType {
   ignoreEvent() { return false; }
 }
 
+/** 文の途中の数式。 */
+class Formula extends WidgetType {
+  constructor(readonly source: string) { super(); }
+  eq(o: Formula) { return o.source === this.source; }
+  toDOM(view: EditorView) {
+    const el = document.createElement("span");
+    el.className = "formula";
+    draw(el, this.source.startsWith("$$") ? "math" : "inline", texOf(this.source), () => view.requestMeasure());
+    return el;
+  }
+  ignoreEvent() { return false; }
+}
+
 /** 画像のファイルが変わったので、読み直す。 */
 export const reloadImages = StateEffect.define();
 const imageVersion = StateField.define<number>({
@@ -60,8 +76,9 @@ function build(view: EditorView): DecorationSet {
     const l = doc.lineAt(pos);
     return touches(l.from, l.to);
   };
-  const { tables } = state.field(structure);
-  const inTable = (from: number, to: number) => tables.some((t) => from >= t.from && to <= t.to);
+  // 表や絵に置き換わっている所。
+  const replaced = [...state.field(structure).tables, ...state.field(drawings).list].filter((t) => t.from <= view.viewport.to && t.to >= view.viewport.from);
+  const isReplaced = (from: number, to: number) => replaced.some((t) => from >= t.from && to <= t.to);
 
   // 箇条書きの行ごとの、字下げの幅(em)と、記号や空白が終わって本文が始まる位置。
   const listed = new Map<number, { width: number; body: number }>();
@@ -70,7 +87,7 @@ function build(view: EditorView): DecorationSet {
     syntaxTree(state).iterate({
       from, to,
       enter: (node) => {
-        if (node.name !== "Document" && inTable(node.from, node.to)) return false;
+        if (node.name !== "Document" && isReplaced(node.from, node.to)) return false;
         const { name } = node;
         const parent = node.node.parent;
         if (/^(ATX|Setext)Heading/.test(name)) {
@@ -103,6 +120,12 @@ function build(view: EditorView): DecorationSet {
           }
         } else if (name === "URL" && (parent?.name === "Paragraph" || parent?.name === "Autolink")) {
           out.push(mark("link", { "data-href": doc.sliceString(node.from, node.to) }).range(node.from, node.to));
+        } else if (name === "InlineMath" || name === "BlockMath") {
+          const source = doc.sliceString(node.from, node.to);
+          if (!source.includes("\n") && !touches(node.from, node.to)) out.push(Decoration.replace({ widget: new Formula(source) }).range(node.from, node.to));
+          else if (name === "InlineMath") out.push(mark("code").range(node.from, node.to));
+          else for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) out.push(lineClass("block").range(doc.lineAt(p).from));
+          return false;
         } else if (name === "Blockquote") {
           for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) out.push(lineClass("quote").range(doc.lineAt(p).from));
         } else if (name === "QuoteMark") {
@@ -156,7 +179,7 @@ function build(view: EditorView): DecorationSet {
   }
   // 折り返した2行目以降を、記号の下ではなく本文の下に揃える。
   for (const [from, { width, body }] of listed) {
-    if (inTable(from, from)) continue;
+    if (isReplaced(from, from)) continue;
     out.push(Decoration.line({ attributes: { style: `padding-left: ${width}em; text-indent: -${width}em` } }).range(from));
     if (body > from) out.push(Decoration.mark({ class: "indent", attributes: { style: `width: ${width}em` } }).range(from, body));
   }
@@ -170,7 +193,7 @@ const decorate = ViewPlugin.fromClass(
       this.decorations = build(view);
     }
     update(u: ViewUpdate) {
-      if (u.startState.field(imageVersion) !== u.state.field(imageVersion) || u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = build(u.view);
+      if (u.startState.field(imageVersion) !== u.state.field(imageVersion) || u.startState.field(drawings) !== u.state.field(drawings) || u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) this.decorations = build(u.view);
     }
   },
   { decorations: (v) => v.decorations },

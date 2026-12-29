@@ -60,6 +60,14 @@ button[aria-pressed="true"] { background: var(--vscode-toolbar-hoverBackground);
 .last { border-radius: 0 0 5px 5px; }
 img { max-width: 100%; }
 
+.drawing { padding: 6px 0; overflow-x: auto; cursor: text; }
+.drawing.math { text-align: center; }
+.drawing svg { display: block; margin: 0 auto; }
+.drawing pre { margin: 0; white-space: pre-wrap; text-align: left; font-family: var(--vscode-editor-font-family); font-size: 0.95em; line-height: 1.55; }
+.error { margin: 0; color: var(--vscode-errorForeground); text-align: left; }
+.katex-display { margin: 0.3em 0 !important; }
+.stage { position: absolute; visibility: hidden; }
+
 .table-box { padding: 6px 0; overflow-x: auto; }
 table { border-collapse: collapse; }
 th, td { min-width: 2.5em; height: 1.6em; padding: 5px 10px; border: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border)); vertical-align: top; text-align: left; line-height: 1.6; overflow-wrap: anywhere; cursor: text; }

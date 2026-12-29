@@ -1,6 +1,7 @@
 // 1つの表の画面。セルの編集、選択、キー操作を受け持つ。文書の中の位置は知らない。
 import type { Op, Rect } from "../table";
 import { ask, type Choice, notify } from "./dialogs";
+import { drawFormulas, undrawn } from "./draw";
 import type { Format } from "./formats";
 
 export interface CellSpec {
@@ -93,6 +94,7 @@ export class Grid {
   private show(el: CellEl, editing: boolean) {
     const { source } = this.specs.get(el)!;
     el.innerHTML = editing ? this.format.edit(source) : this.format.view(source);
+    if (!editing) drawFormulas(el);
   }
 
   /** 表示用と編集用を入れ替える。違いがなければ触らず、クリックした位置のカーソルを保つ。 */
@@ -439,9 +441,9 @@ export class Grid {
     const area = this.picked;
     if (!area) return;
     e.preventDefault();
-    const rows: CellEl[][] = Array.from({ length: area.r2 - area.r1 + 1 }, () => []);
-    for (const el of this.cellsIn(area)) rows[this.rectOf(el).r1 - area.r1].push(el);
-    const plain = (el: CellEl) => el.innerText.trim().replace(/[\t\n]+/g, " ");
+    const rows: HTMLElement[][] = Array.from({ length: area.r2 - area.r1 + 1 }, () => []);
+    for (const el of this.cellsIn(area)) rows[this.rectOf(el).r1 - area.r1].push(undrawn(el));
+    const plain = (el: HTMLElement) => el.innerText.trim().replace(/[\t\n]+/g, " ");
     const html = rows.map((row) => `<tr>${row.map((el) => `<${el.localName}>${el.innerHTML}</${el.localName}>`).join("")}</tr>`);
     e.clipboardData!.setData("text/plain", rows.map((row) => row.map(plain).join("\t")).join("\n"));
     e.clipboardData!.setData("text/html", `<table>${html.join("")}</table>`);

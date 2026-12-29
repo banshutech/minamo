@@ -1,9 +1,10 @@
 // Markdownの構文解析。本文の装飾も、表や見出しの検出も、同じパーサーの結果を使う。
 import type { SyntaxNode, Tree } from "@lezer/common";
-import { GFM, parser } from "@lezer/markdown";
+import { GFM, type MarkdownExtension, parser } from "@lezer/markdown";
+import { math } from "./math";
 
-export const extensions = GFM;
-const markdown = parser.configure(GFM);
+export const extensions: MarkdownExtension = [GFM, math];
+const markdown = parser.configure(extensions);
 
 export const parse = (text: string): Tree => markdown.parse(text);
 
@@ -18,14 +19,14 @@ export function urlOf(text: string, node: SyntaxNode): string | undefined {
   return url ? text.slice(url.from, url.to).replace(/^<|>$/g, "") : undefined;
 }
 
-/** 行の中のMarkdownをHTMLにする。 */
-export function renderInline(text: string, node: SyntaxNode): string {
+/** 行の中のMarkdownをHTMLにする。数式は、formula を渡さなければ書かれたとおりに残す。 */
+export function renderInline(text: string, node: SyntaxNode, formula = escapeHtml): string {
   const inside = (from = node.from, to = node.to) => {
     let out = "";
     let pos = from;
     for (let c = node.firstChild; c; c = c.nextSibling) {
       if (c.from < from || c.to > to) continue;
-      out += escapeHtml(text.slice(pos, c.from)) + renderInline(text, c);
+      out += escapeHtml(text.slice(pos, c.from)) + renderInline(text, c, formula);
       pos = c.to;
     }
     return out + escapeHtml(text.slice(pos, to));
@@ -64,6 +65,8 @@ export function renderInline(text: string, node: SyntaxNode): string {
       return text.slice(node.from, node.to);
     case "Escape":
       return escapeHtml(text.slice(node.from + 1, node.to));
+    case "InlineMath":
+      return formula(text.slice(node.from, node.to).replace(/\\\|/g, "|"));
     case "HardBreak":
       return "<br>";
     default:
@@ -72,8 +75,8 @@ export function renderInline(text: string, node: SyntaxNode): string {
 }
 
 /** Markdownの表のセルをHTMLにする。cell は | をエスケープした、文書に書かれるとおりの文字列。 */
-export function renderCell(cell: string): string {
+export function renderCell(cell: string, formula?: (source: string) => string): string {
   const text = `| ${cell} |\n| --- |`;
   const node = parse(text).topNode.getChild("Table")?.getChild("TableHeader")?.getChild("TableCell");
-  return node ? renderInline(text, node) : escapeHtml(cell);
+  return node ? renderInline(text, node, formula) : escapeHtml(cell);
 }

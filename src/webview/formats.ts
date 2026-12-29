@@ -3,6 +3,7 @@ import { pipeToHtml } from "../document";
 import { escapeHtml, renderCell } from "../markdown";
 import { applyPipeOp, encodeCell, needsHtml } from "../pipe";
 import { applyOp, type Op } from "../table";
+import { formula } from "./draw";
 
 type Tag = "strong" | "code" | "a";
 
@@ -13,7 +14,7 @@ export interface Place {
 }
 
 export interface Format {
-  /** セルを表示するときのHTML。 */
+  /** セルを表示するときのHTML。数式は、あとから drawFormulas で描く。 */
   view(source: string): string;
   /** セルを編集するときのHTML。 */
   edit(source: string): string;
@@ -40,7 +41,7 @@ export const formats: Record<"html" | "pipe", Format> = {
     apply: (text, { start }, op) => applyOp(text, start, op),
   },
   pipe: {
-    view: (source) => renderCell(encodeCell(source)),
+    view: (source) => renderCell(encodeCell(source), formula),
     edit: escapeHtml,
     read: (cell) => cell.innerText.trim().replace(/\n/g, "<br>"),
     encode: same,
