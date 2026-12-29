@@ -73,12 +73,14 @@ export function toolbar(
   const bar = document.createElement('div');
   bar.id = 'bar';
   bar.setAttribute('role', 'toolbar');
-  const [strong, em, del, code] = marks.map(([, b]) => b);
+  const buttons = <T>(all: ReadonlyArray<readonly [T, HTMLButtonElement]>) => all.map(([, b]) => b);
+  const link = button({ icon: 'link', name: 'リンク', hint: 'Ctrl+K' }, on(addLink));
+  const [bullet, ordered, task, quote] = buttons(blocks);
   bar.append(
     group(outline),
-    group(levels.box, strong, em, del),
-    group(code, fence, button({ icon: 'link', name: 'リンク', hint: 'Ctrl+K' }, on(addLink))),
-    group(...blocks.map(([, b]) => b)),
+    group(levels.box, ...buttons(marks), link),
+    group(bullet, ordered, task),
+    group(quote, fence),
     group(tables.box),
   );
 
