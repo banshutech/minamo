@@ -2,7 +2,7 @@
   "name": "md-editor",
   "displayName": "Markdownエディタ",
   "description": "HTML表もMarkdownの表も、その場でセルを編集できるMarkdownエディタ",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "local",
   "private": true,
   "license": "UNLICENSED",
@@ -117,6 +117,7 @@
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/language": "^6.13.1",
     "@codemirror/language-data": "^6.5.2",
+    "@codemirror/merge": "^6.13.0",
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.5",
@@ -124,9 +125,11 @@
     "@lezer/highlight": "^1.2.5",
     "@lezer/markdown": "^1.8.3",
     "@types/bun": "^1.5.0",
+    "@types/turndown": "^5.0.6",
     "@types/vscode": "1.150",
     "katex": "^0.19.4",
     "mermaid": "^13.0.0",
+    "turndown": "^7.2.5",
     "typescript": "^7.1.2"
   }
 }

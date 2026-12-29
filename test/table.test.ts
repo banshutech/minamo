@@ -192,3 +192,66 @@ describe("文書", () => {
     expect(minimalReplace("a", "a")).toBeUndefined();
   });
 });
+
+describe("移動", () => {
+  const rows = (first: number, last: number, to: number, text = SPANNED, start = START) => run({ kind: "moveRows", first, last, to }, text, start);
+  const cols = (first: number, last: number, to: number, text = SPANNED, start = START) => run({ kind: "moveCols", first, last, to }, text, start);
+
+  test("分類の中の並べ替えでは、結合したセルが新しい最初の行に移る", () => {
+    const after = rows(2, 2, 1);
+    expect(changed(after)).toEqual(['<tr><th rowspan="2">全般</th><td><code>b</code></td><td>二つ目</td></tr>', '<tr><td><a href="#a"><code>a</code></a></td><td>一つ目</td></tr>']);
+    assertSound(after, START);
+    expect(rows(1, 1, 3)).toBe(after);
+    expect(rows(1, 1, 3, after)).toBe(SPANNED);
+  });
+  test("分類ごと移す", () => {
+    const after = rows(1, 2, 4);
+    expect(contents(after, START).map((r) => r[0])).toEqual(["分類", "命名", "全般", "全般"]);
+    expect(changed(after)).toEqual([]);
+    expect(rows(3, 3, 1)).toBe(after);
+  });
+  test("結合したセルを切る移動は止める", () => {
+    expect(() => rows(3, 3, 2)).toThrow(TableError);
+    expect(() => rows(1, 1, 4)).toThrow(TableError);
+    const head = "<table>\n<thead>\n<tr><th>a</th></tr>\n</thead>\n<tbody>\n<tr><td>1</td></tr>\n</tbody>\n</table>";
+    expect(() => applyOp(head, 0, { kind: "moveRows", first: 1, last: 1, to: 0 })).toThrow("見出し部");
+  });
+  test("列を移す", () => {
+    const after = cols(2, 2, 1);
+    expect(contents(after, START)[0]).toEqual(["分類", "内容", "規約"]);
+    expect(contents(after, START)[2].slice(1)).toEqual(["二つ目", "<code>b</code>"]);
+    assertSound(after, START);
+    expect(cols(1, 1, 3, after)).toBe(SPANNED);
+    const wide = '<table>\n<colgroup><col width="1"><col width="2"></colgroup>\n<tr><td colspan="2">x</td></tr>\n<tr><td>a</td><td>b</td></tr>\n</table>';
+    expect(cols(0, 0, 2, wide, 0)).toBe('<table>\n<colgroup><col width="2"><col width="1"></colgroup>\n<tr><td colspan="2">x</td></tr>\n<tr><td>b</td><td>a</td></tr>\n</table>');
+  });
+  test("でたらめに移しても、表が壊れず、中身が減らない", () => {
+    let seed = 7;
+    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const items = (s: string) => [...s.matchAll(/<t[dh][^>]*>[^<]*(?:<br>[^<]*)*/g)].map(String).sort();
+    let done = 0;
+    for (let i = 0; i < 3000; i++) {
+      let n = 0;
+      let text = newTable(5, 4, "\n").replace(/><\/t(?=[dh])/g, () => `>${n++}</t`);
+      for (let k = 0; k < 2; k++) {
+        const r1 = random(5), c1 = random(4);
+        const t = parseTable(text, 0);
+        const rect = expandRect(t, { r1, c1, r2: Math.min(4, r1 + 1 + random(2)), c2: Math.min(3, c1 + random(2)) });
+        if (new Set(t.grid.slice(rect.r1, rect.r2 + 1).flatMap((row) => row.slice(rect.c1, rect.c2 + 1))).size > 1) text = applyOp(text, 0, { kind: "merge", rect });
+      }
+      const kind = random(2) ? "moveRows" : "moveCols";
+      const size = kind === "moveRows" ? 5 : 4;
+      const first = random(size), last = Math.min(size - 1, first + random(2)), to = random(size + 1);
+      if (to >= first && to <= last + 1) continue;
+      try {
+        const after = applyOp(text, 0, { kind, first, last, to });
+        assertSound(after, 0);
+        expect(items(after)).toEqual(items(text));
+        done++;
+      } catch (e) {
+        if (!(e instanceof TableError) || e.message.startsWith("内部")) throw e;
+      }
+    }
+    expect(done).toBeGreaterThan(300);
+  });
+});

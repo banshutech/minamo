@@ -81,8 +81,7 @@ class Provider implements vscode.CustomTextEditorProvider {
         case "edit":
           return document.edit(m);
         case "save":
-          await doc.save();
-          return;
+          return document.save();
         case "line":
           topLines.set(key, m.line);
           return;
@@ -134,6 +133,7 @@ class SharedDocument {
   /** 外部で変更された回数。 */
   private generation = 0;
   private applying = false;
+  private saving = false;
 
   constructor(private readonly doc: vscode.TextDocument, private readonly post: (m: FromHost) => void) {}
 
@@ -147,7 +147,16 @@ class SharedDocument {
     const text = lf(this.doc.getText());
     if (text === this.known) return;
     this.known = text;
-    this.post({ type: "external", text, generation: ++this.generation });
+    this.post({ type: "external", text, generation: ++this.generation, foreign: !this.saving });
+  }
+
+  async save() {
+    this.saving = true;
+    try {
+      await this.doc.save();
+    } finally {
+      this.saving = false;
+    }
   }
 
   async edit(m: ToHost & { type: "edit" }) {

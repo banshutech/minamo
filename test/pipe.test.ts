@@ -19,6 +19,13 @@ describe("Markdownの表", () => {
     expect(run({ kind: "deleteRows", r1: 2, r2: 2 }, run({ kind: "insertRow", r: 1, after: true }))).toBe(T);
     expect(run({ kind: "deleteCols", c1: 1, c2: 1 }, run({ kind: "insertCol", c: 0, after: true }))).toBe(T);
   });
+  test("行と列を移す", () => {
+    expect(run({ kind: "moveRows", first: 2, last: 2, to: 1 })).toBe("| 項目 | PC |\n| --- | :-: |\n|広い   | x |\n| a\\|b |  |");
+    const after = run({ kind: "moveCols", first: 0, last: 0, to: 2 });
+    expect(after.split("\n")[1]).toBe("| :-: | --- |");
+    expect(run({ kind: "moveCols", first: 1, last: 1, to: 0 }, after)).toBe(T);
+    expect(() => run({ kind: "moveRows", first: 1, last: 1, to: 0 })).toThrow(TableError);
+  });
   test("貼り付けで広がる", () => {
     const s = run({ kind: "fill", r: 2, c: 1, data: [["1", "2"], ["3", "4"]] });
     expect(texts(s)).toEqual([["項目", "PC", ""], ["a|b", "", ""], ["広い", "1", "2"], ["", "3", "4"]]);

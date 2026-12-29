@@ -2,7 +2,7 @@ import type { WireEdit } from "./webview/sync";
 
 export type FromHost =
   | { type: "open"; text: string; generation: number; line?: number; anchor?: string; outline: boolean }
-  | { type: "external"; text: string; generation: number }
+  | { type: "external"; text: string; generation: number; /** 保存時の整形など、自分の操作による変更ではない。 */ foreign: boolean }
   | { type: "ack"; generation: number }
   | { type: "image"; markdown: string }
   | { type: "files"; files: string[] }

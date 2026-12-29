@@ -1,7 +1,7 @@
 // 画面と、VS Codeが持つ文書を一致させる。画面の編集を送っている間に、外部（gitやほかのエディタ）が
 // 文書を変えても、どちらの変更も失わない。
 import { ChangeSet, Text } from "@codemirror/state";
-import { minimalReplace } from "../table";
+import { lineChanges } from "./diff";
 
 export interface WireEdit {
   /** この編集が前提にする、外部変更の回数。 */
@@ -37,8 +37,7 @@ export class Sync {
 
   /** 外部で変わった内容を取り込む。返り値は画面に適用する変更。 */
   external(text: string, generation: number): ChangeSet {
-    const diff = minimalReplace(this.confirmed.toString(), text);
-    let theirs = ChangeSet.of(diff ? [{ from: diff.start, to: diff.end, insert: diff.text }] : [], this.confirmed.length);
+    let theirs = ChangeSet.of(lineChanges(this.confirmed.toString(), text), this.confirmed.length);
     this.confirmed = theirs.apply(this.confirmed);
     this.generation = generation;
     let pending: ChangeSet | undefined;

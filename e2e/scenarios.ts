@@ -405,11 +405,81 @@ export const scenarios: Record<string, Scenario> = {
       await shown("next.md", "b.drawio.svg");
     },
   },
+  行と列を移す: {
+    files: { "sample.md": SAMPLE },
+    async run(code, step) {
+      const e = await code.open("sample.md", "サンプル");
+      step("つまみで行を移すと、結合したセルは分類の先頭に残る");
+      await e.dragGrip(`cell("使わないものは消す。")`, "row", `cell("構文エラーのない状態にする。")`, false);
+      const moved = SAMPLE.replace(/(<tr>)(<th rowspan="2">全般<\/th>)(.*)\n<tr>(.*)/, "$1$2$4\n$1$3");
+      await code.saved("2行が入れ替わる", "sample.md", (s) => s === moved);
+      step("つまみで列を移す");
+      await e.dragGrip(`cell("nucleo")`, "column", `cell("PC")`, false);
+      await code.saved("列が入れ替わる", "sample.md", (s) => s.includes("| 項目 | nucleo | PC |\n") && s.includes("| 起点 | スケジューラの開始 | OSが決める |"));
+      step("Alt+矢印で戻す");
+      await e.click(`cell("nucleo")`);
+      await code.key("ArrowRight", ALT);
+      await e.click(`cell("使わないものは消す。")`);
+      await code.key("ArrowDown", ALT);
+      await code.saved("最初の内容に戻る", "sample.md", (s) => s === SAMPLE);
+      step("つまみをクリックすると、行をまるごと選ぶ");
+      await e.dragGrip(`cell("OSが決める")`, "row", `cell("OSが決める")`, false);
+      await e.until("行が選ばれる", `has(".picked").length === 3`);
+      await code.saved("文書は変わらない", "sample.md", (s) => s === SAMPLE);
+    },
+  },
+  外から変わった行の印: {
+    files: { "sample.md": SAMPLE + "\n## 次の章\n\n次の本文。\n" },
+    async run(code, step) {
+      const e = await code.open("sample.md", "サンプル");
+      const before = await code.read("sample.md");
+      const marked = `has(".cm-line.changed").map((l) => l.textContent).join()`;
+      step("自分で書いた行には付かない");
+      await e.click(`line("終わり。")`);
+      await code.key("End");
+      await code.type("自分");
+      await code.saved("保存される", "sample.md", (s) => s.includes("終わり。自分"));
+      await sleep(300);
+      if (await e.eval(`return ${marked}`)) throw new Error("自分の変更に印が付いた");
+      step("外で変えた本文と表の行、見出し一覧に付く");
+      const mine = await code.read("sample.md");
+      await until("印が付く", async () => {
+        await code.write("sample.md", mine.replace("次の本文。", "書き換えた本文。").replace("OSが決める", "人が決める").replace("使わない", "不要な"));
+        await sleep(500);
+        return e.eval(`return ${marked} === "書き換えた本文。" && has("tr.changed").length === 2`);
+      });
+      await e.until("見出しにも付く", `has("nav .changed").map((b) => b.textContent).join() === "サンプル,次の章"`);
+      step("直した行の印は消え、保存するとすべて消える");
+      await e.click(`line("書き換えた本文。")`);
+      await code.key("End");
+      await code.type("済");
+      await e.until("その行の印が消える", `!has(".cm-line.changed").length && has("tr.changed").length === 2`);
+      await code.saved("保存される", "sample.md", (s) => s.includes("書き換えた本文。済") && s.length === before.length + 4);
+      await e.until("すべて消える", `!has(".changed").length`);
+    },
+  },
+  貼り付けの変換: {
+    files: { "paste.md": "# 貼り付け\n\n段落\n\n最後\n" },
+    async run(code, step) {
+      const e = await code.open("paste.md", "貼り付け");
+      const html = (s: string, plain: string) => `t.setData("text/html", ${JSON.stringify(s)}); t.setData("text/plain", ${JSON.stringify(plain)})`;
+      step("書式のある内容は、Markdownになる");
+      await e.click(`line("段落")`);
+      await code.key("End");
+      await e.paste(html('<h2>章</h2><p>本文<a href="https://example.com">先</a></p><table><tr><th>a</th></tr><tr><td>1</td></tr></table>', "x"));
+      await code.saved("見出しと表", "paste.md", (s) => s === "# 貼り付け\n\n段落\n\n## 章\n\n本文[先](https://example.com)\n\n| a |\n| --- |\n| 1 |\n\n最後\n");
+      step("色だけの内容は、文字のまま");
+      await e.click(`line("最後")`);
+      await code.key("End");
+      await e.paste(html('<div style="color:red"><span>a_b</span></div>', "a_b*"));
+      await code.saved("文字のまま", "paste.md", (s) => s.endsWith("最後a_b*\n"));
+    },
+  },
   数式と図: {
     files: { "draw.md": DRAWINGS },
     async run(code, step) {
       const e = await code.open("draw.md", "すぐ下の行");
-      const math = `d.querySelector(".drawing.math")`;
+      const math = `has(".drawing.math").find((b) => b.textContent.includes("240"))`;
       const flow = `has(".drawing.mermaid").find((b) => b.querySelector("svg") && b.textContent.includes("受付"))`;
       step("数式と図が絵になり、金額はそのまま");
       await e.until("数式が描かれる", `!!${math}?.querySelector(".katex-display") && has(".cm-line .formula .katex").length === 1`);

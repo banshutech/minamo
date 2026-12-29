@@ -1,5 +1,5 @@
 // Markdownの表（| a | b |）の解析と編集。触らない行は1文字も変えない。
-import { type Op, TableError } from "./table";
+import { moved, type Op, TableError } from "./table";
 
 export interface PipeCell {
   start: number;
@@ -126,6 +126,18 @@ export function applyPipeOp(text: string, start: number, end: number, op: Op): s
     case "deleteCols":
       if (op.c2 - op.c1 + 1 >= t.width) throw new TableError("すべての列は削除できません");
       columns((cells) => cells.splice(op.c1, op.c2 - op.c1 + 1));
+      break;
+    case "moveRows": {
+      if (op.first === 0 || op.to === 0) throw new TableError("Markdownの表では、見出し行を動かせません");
+      const { low, order } = moved(rows, op);
+      rows.splice(low, order.length, ...order);
+      break;
+    }
+    case "moveCols":
+      columns((cells) => {
+        const { low, order } = moved(cells, op);
+        cells.splice(low, order.length, ...order);
+      });
       break;
     case "fill": {
       const width = Math.max(t.width, op.c + Math.max(0, ...op.data.map((d) => d.length)));

@@ -1,4 +1,5 @@
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { isMarked, marks } from "./changes";
 import { structure } from "./tables";
 
 /** 見出しの一覧。今読んでいる見出しに印を付け、押すとそこへ移る。 */
@@ -15,7 +16,7 @@ export function outline(nav: HTMLElement) {
 
       update(u: ViewUpdate) {
         if (u.docChanged) this.build();
-        else if (u.geometryChanged) this.mark();
+        else if (u.geometryChanged || u.startState.field(marks) !== u.state.field(marks)) this.mark();
       }
 
       destroy() {
@@ -58,7 +59,12 @@ export function outline(nav: HTMLElement) {
             return view.state.field(structure).headings.findLastIndex((h) => h.from <= block.from);
           },
           write: (now) => {
+            const { state } = this.view;
+            const { headings } = state.field(structure);
             [...nav.children].forEach((b, i) => {
+              // 次の見出しまでに、外から変わった行がある。
+              const end = i + 1 < headings.length ? headings[i + 1].from - 1 : state.doc.length;
+              b.classList.toggle("changed", isMarked(state, i === 0 ? 0 : headings[i].from, end));
               const on = i === Math.max(0, now);
               if (on && !b.hasAttribute("aria-current")) b.scrollIntoView({ block: "nearest" });
               b.toggleAttribute("aria-current", on);

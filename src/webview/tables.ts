@@ -8,6 +8,7 @@ import { minimalReplace, TableError } from "../table";
 import { notify } from "./dialogs";
 import { formats, type Place } from "./formats";
 import { active, type CellSpec, Grid, type GridHost } from "./grid";
+import { addGrips } from "./grips";
 import { files } from "./host";
 import { targets } from "./links";
 
@@ -92,6 +93,7 @@ class TableWidget extends WidgetType {
     const { kind, rows } = this.spec;
     const grid = new Grid(formats[kind], gridHost(view, box), rows);
     box.append(grid.dom);
+    addGrips(box, grid);
     grids.set(box, { grid, kind });
     return box;
   }

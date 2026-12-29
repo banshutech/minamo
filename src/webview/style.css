@@ -60,6 +60,12 @@ button[aria-pressed="true"] { background: var(--vscode-toolbar-hoverBackground);
 .last { border-radius: 0 0 5px 5px; }
 img { max-width: 100%; }
 
+.cm-line.changed, .cm-line.removed, .drawing.changed { position: relative; }
+.cm-line.changed::before, .drawing.changed::before { content: ""; position: absolute; left: -14px; top: 0; bottom: 0; width: 3px; background: var(--vscode-editorGutter-modifiedBackground); }
+.cm-line.removed::before { content: ""; position: absolute; left: -14px; top: -2px; width: 12px; height: 3px; background: var(--vscode-editorGutter-deletedBackground); }
+tr.changed > :first-child { box-shadow: inset 3px 0 var(--vscode-editorGutter-modifiedBackground); }
+nav .changed::after { content: "●"; margin-left: 6px; color: var(--vscode-editorGutter-modifiedBackground); font-size: 0.7em; }
+
 .drawing { padding: 6px 0; overflow-x: auto; cursor: text; }
 .drawing.math { text-align: center; }
 .drawing svg { display: block; margin: 0 auto; }
@@ -68,7 +74,11 @@ img { max-width: 100%; }
 .katex-display { margin: 0.3em 0 !important; }
 .stage { position: absolute; visibility: hidden; }
 
-.table-box { padding: 6px 0; overflow-x: auto; }
+.table-box { position: relative; margin-left: -18px; padding: 12px 0 6px 18px; overflow-x: auto; }
+.grip { position: absolute; border-radius: 3px; background: var(--vscode-scrollbarSlider-background); cursor: grab; }
+.grip:hover, .grip.held { background: var(--vscode-focusBorder); }
+.drop { position: absolute; z-index: 1; background: var(--vscode-focusBorder); pointer-events: none; }
+.grip[hidden], .drop[hidden] { display: none; }
 table { border-collapse: collapse; }
 th, td { min-width: 2.5em; height: 1.6em; padding: 5px 10px; border: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border)); vertical-align: top; text-align: left; line-height: 1.6; overflow-wrap: anywhere; cursor: text; }
 th { font-weight: 600; background: var(--vscode-textCodeBlock-background); }

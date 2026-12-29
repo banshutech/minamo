@@ -74,11 +74,32 @@ export class Editor {
   until(what: string, expression: string) {
     return until(what, () => this.eval(`return ${expression}`));
   }
-  async click(expression: string, modifiers = 0) {
+  /** 要素の、窓の中での位置。 */
+  private async locate(expression: string) {
     const box = await until(`要素がある: ${expression}`, () =>
       this.eval(`const e = ${expression}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); await new Promise((r) => setTimeout(r, 50)); const b = e.getBoundingClientRect(); return { x: b.x + Math.min(b.width / 2, 200), y: b.y + b.height / 2 }`));
     const frame = await this.code.eval(`(() => { const b = [...document.querySelectorAll("iframe")].map((f) => f.getBoundingClientRect()).find((b) => b.width > 200 && b.height > 200 && b.x >= 0); return { x: b.x, y: b.y } })()`);
-    await this.code.click(frame.x + box.x, frame.y + box.y, modifiers);
+    return { x: frame.x + box.x, y: frame.y + box.y };
+  }
+  async click(expression: string, modifiers = 0) {
+    const { x, y } = await this.locate(expression);
+    await this.code.click(x, y, modifiers);
+  }
+  /** 表のつまみを、別のセルまで動かす。cell に乗せて、つまみを出してからつかむ。 */
+  async dragGrip(cell: string, kind: "row" | "column", target: string, after: boolean) {
+    const over = await this.locate(cell);
+    await this.code.mouse("mouseMoved", over.x, over.y);
+    const grip = await this.locate(`has(".grip").filter((g) => !g.hidden)[${kind === "row" ? 0 : 1}]`);
+    const to = await this.eval(`const b = (${target}).getBoundingClientRect(); return { w: b.width, h: b.height }`);
+    const at = await this.locate(target);
+    await this.code.mouse("mouseMoved", grip.x, grip.y);
+    await this.code.mouse("mousePressed", grip.x, grip.y);
+    const shift = after ? 0.4 : -0.4;
+    const end = kind === "row" ? { x: grip.x, y: at.y + to.h * shift } : { x: at.x + to.w * shift, y: grip.y };
+    for (let i = 1; i <= 4; i++) await this.code.mouse("mouseMoved", grip.x + ((end.x - grip.x) * i) / 4, grip.y + ((end.y - grip.y) * i) / 4, 1);
+    await sleep(60);
+    await this.code.mouse("mouseReleased", end.x, end.y);
+    await sleep(120);
   }
   paste(build: string) {
     return this.eval(`const t = new w.DataTransfer(); ${build}; d.activeElement.dispatchEvent(new w.ClipboardEvent("paste", { clipboardData: t, bubbles: true, cancelable: true }))`);
@@ -143,6 +164,9 @@ export class VSCode {
     }, 20_000);
   }
 
+  mouse(type: "mouseMoved" | "mousePressed" | "mouseReleased", x: number, y: number, buttons = 0) {
+    return this.page.send("Input.dispatchMouseEvent", { type, x, y, buttons, button: type === "mouseMoved" && !buttons ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 });
+  }
   async click(x: number, y: number, modifiers = 0) {
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
       const idle = type === "mouseMoved";

@@ -42,6 +42,14 @@ export interface Rect {
   c2: number;
 }
 
+/** first から last までの行（列）を、to 番目の行（列）の前に移す。 */
+export interface Move {
+  kind: "moveRows" | "moveCols";
+  first: number;
+  last: number;
+  to: number;
+}
+
 export type Op =
   | { kind: "setCell"; r: number; c: number; html: string }
   | { kind: "fill"; r: number; c: number; data: string[][] }
@@ -50,15 +58,19 @@ export type Op =
   | { kind: "deleteRows"; r1: number; r2: number }
   | { kind: "insertCol"; c: number; after: boolean }
   | { kind: "deleteCols"; c1: number; c2: number }
+  | Move
   | { kind: "merge"; rect: Rect }
   | { kind: "split"; r: number; c: number }
   | { kind: "toggleHeader"; rect: Rect };
 
 export class TableError extends Error {}
 
-interface Edit {
+interface Slot {
   start: number;
   end: number;
+}
+
+interface Edit extends Slot {
   text: string;
 }
 
@@ -344,6 +356,59 @@ function deleteCol(text: string, t: Table, c: number): string {
   return applyEdits(text, edits);
 }
 
+/** 結合したセルを切らずに移せるか。spans は、各セルが占める行（列）の最初と最後。 */
+export function canMove(spans: [number, number][], { first, last, to }: Pick<Move, "first" | "last" | "to">): boolean {
+  const low = Math.min(first, to);
+  const high = Math.max(last, to - 1);
+  const [passedFrom, passedTo] = to <= first ? [to, first - 1] : [last + 1, to - 1];
+  return spans.every(([a, b]) =>
+    b < low || a > high || (a >= first && b <= last) || (a >= passedFrom && b <= passedTo) || (a <= low && b >= high));
+}
+
+/** 移したあとの並び順。順番が変わる範囲だけを返す。 */
+export function moved<T>(items: T[], { first, last, to }: Move): { low: number; order: T[] } {
+  const block = items.slice(first, last + 1);
+  return to <= first
+    ? { low: to, order: [...block, ...items.slice(to, first)] }
+    : { low: first, order: [...items.slice(last + 1, to), ...block] };
+}
+
+const cutsSpan = () => new TableError("結合したセルの途中には移せません");
+
+function moveRows(text: string, t: Table, move: Move): string {
+  const { low, order } = moved(t.rows, move);
+  if (order.some((row) => row.section !== t.rows[low].section)) throw new TableError("見出し部と本体をまたいで移せません");
+  const cells = t.rows.flatMap((row) => row.cells);
+  if (!canMove(cells.map((c) => [c.row, c.row + c.rowspan - 1]), move)) throw cutsSpan();
+  // 移す範囲のすべての行にかかるセルは、動かさない。最初の行に書かれているので、新しく最初になる行へ書き直す。
+  const [head] = order;
+  const staying = head === t.rows[low] ? [] : t.rows[low].cells.filter((c) => c.rowspan >= order.length && order.length > 1);
+  return applyEdits(text, order.map((row, i) => {
+    const slot = t.rows[low + i];
+    const edits = row === head ? staying.map((c) => insertCellEdit(text, row, c.col, text.slice(c.start, c.end))) : [];
+    if (row === t.rows[low]) {
+      for (const c of staying) edits.push({ start: c.start, end: row.cells[row.cells.indexOf(c) + 1]?.start ?? c.end, text: "" });
+    }
+    const own = edits.map((e) => ({ ...e, start: e.start - row.start, end: e.end - row.start }));
+    return { start: slot.start, end: slot.end, text: applyEdits(text.slice(row.start, row.end), own) };
+  }));
+}
+
+function moveCols(text: string, t: Table, move: Move): string {
+  const cells = t.rows.flatMap((row) => row.cells);
+  if (!canMove(cells.map((c) => [c.col, c.col + c.colspan - 1]), move)) throw cutsSpan();
+  const all = Array.from({ length: t.width }, (_, c) => c);
+  if (t.grid.some((row) => all.some((c) => !row[c]))) throw new TableError("セルの足りない行があるので、列を移せません");
+  const { low, order } = moved(all, move);
+  const swap = (slots: Slot[], from: Slot[]) => slots.map((s, i) => ({ start: s.start, end: s.end, text: text.slice(from[i].start, from[i].end) }));
+  const edits = t.rows.flatMap((row) => {
+    const own = row.cells.filter((c) => order.includes(c.col));
+    return swap(own, order.flatMap((c) => own.filter((cell) => cell.col === c)));
+  });
+  if (t.cols.length === t.width) edits.push(...swap(t.cols.slice(low, low + order.length), order.map((c) => t.cols[c])));
+  return applyEdits(text, edits);
+}
+
 function cellsIn(t: Table, rect: Rect): Cell[] {
   const out = new Set<Cell>();
   for (let r = rect.r1; r <= rect.r2; r++) {
@@ -467,6 +532,10 @@ export function applyOp(text: string, start: number, op: Op): string {
       if (op.c2 - op.c1 + 1 >= t.width) throw new TableError("すべての列は削除できません");
       for (let c = op.c2; c >= op.c1; c--) text = deleteCol(text, parseTable(text, start), c);
       return text;
+    case "moveRows":
+      return moveRows(text, t, op);
+    case "moveCols":
+      return moveCols(text, t, op);
     case "merge":
       return merge(text, t, op.rect);
     case "split":

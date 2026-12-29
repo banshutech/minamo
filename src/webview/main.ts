@@ -3,11 +3,12 @@ import { commonmarkLanguage, markdown, markdownKeymap } from "@codemirror/lang-m
 import { indentUnit } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
-import { Annotation, EditorState, type Extension } from "@codemirror/state";
+import { EditorState, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap } from "@codemirror/view";
 import { findAnchor } from "../anchor";
 import { extensions } from "../markdown";
 import type { FromHost } from "../protocol";
+import { changes, clearMarks, Remote } from "./changes";
 import { notice, notify } from "./dialogs";
 import { drawingView } from "./drawings";
 import { files, post, receiveFiles } from "./host";
@@ -16,6 +17,7 @@ import { linkCompletion } from "./links";
 import { live, reloadImages } from "./live";
 import { outline } from "./outline";
 import { keepFocus } from "./refocus";
+import { pasteHtml } from "./paste";
 import { Sync } from "./sync";
 import { structure, tables } from "./tables";
 import { phrases, theme } from "./theme";
@@ -49,9 +51,6 @@ function markMissing(links: string[]) {
 document.head.append(missing);
 document.body.append(bar, notice, main);
 
-/** 外部から届いた変更。送り返さない。 */
-const Remote = Annotation.define<boolean>();
-
 const does = (run: (view: EditorView) => void) => (v: EditorView) => {
   run(v);
   return true;
@@ -68,6 +67,7 @@ const editing: Extension = [
   theme,
   tables,
   drawingView,
+  changes,
   live,
   linkCompletion((state) => state.field(structure).headings, files),
   outline(nav),
@@ -78,7 +78,8 @@ const editing: Extension = [
     ...markdownKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
   ]),
   EditorView.domEventHandlers({
-    paste: (e, v) => addImage(v, e.clipboardData),
+    // 表計算ソフトは、表と一緒に、その画像も渡してくる。
+    paste: (e, v) => pasteHtml(v, e.clipboardData) || addImage(v, e.clipboardData),
     drop(e, v) {
       const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
       if (!addImage(v, e.dataTransfer)) return false;
@@ -148,7 +149,7 @@ window.addEventListener("message", ({ data: m }: MessageEvent<FromHost>) => {
     case "ack":
       return sync?.acknowledged(m.generation);
     case "external":
-      return view?.dispatch({ changes: sync?.external(m.text, m.generation), annotations: Remote.of(true) });
+      return view?.dispatch({ changes: sync?.external(m.text, m.generation), annotations: Remote.of({ mark: m.foreign }) });
     case "image":
       return view?.dispatch(view.state.replaceSelection(m.markdown), { userEvent: "input.paste" });
     case "files":
@@ -169,7 +170,10 @@ document.addEventListener("keydown", (e) => {
     // 表のセルや検索欄にいるときも、文書全体への操作として扱う。
     const inCell = e.target instanceof Element && !!e.target.closest(".table-box");
     let done = true;
-    if (key === "s" && !e.shiftKey) sync?.whenSettled(() => post({ type: "save" }));
+    if (key === "s" && !e.shiftKey) {
+      view.dispatch({ effects: clearMarks.of(null) });
+      sync?.whenSettled(() => post({ type: "save" }));
+    }
     else if (inCell && key === "z") (e.shiftKey ? redo : undo)(view);
     else if (inCell && key === "y") redo(view);
     else if (inCell && key === "f") openSearchPanel(view);

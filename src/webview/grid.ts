@@ -1,5 +1,5 @@
 // 1つの表の画面。セルの編集、選択、キー操作を受け持つ。文書の中の位置は知らない。
-import type { Op, Rect } from "../table";
+import { canMove, type Move, type Op, type Rect } from "../table";
 import { ask, type Choice, notify } from "./dialogs";
 import { drawFormulas, undrawn } from "./draw";
 import type { Format } from "./formats";
@@ -27,6 +27,10 @@ export interface GridHost {
 
 type CellEl = HTMLTableCellElement;
 
+const MOVES: Record<string, [Move["kind"], -1 | 1]> = {
+  ArrowUp: ["moveRows", -1], ArrowDown: ["moveRows", 1], ArrowLeft: ["moveCols", -1], ArrowRight: ["moveCols", 1],
+};
+
 /** いま編集している表。ツールバーが使う。 */
 export let active: Grid | undefined;
 let changed = () => {};
@@ -48,6 +52,10 @@ export class Grid {
 
   get height() {
     return this.dom.rows.length;
+  }
+
+  get width() {
+    return Math.max(...this.cells().map((el) => this.rectOf(el).c2 + 1));
   }
 
   // --- 表示 ---
@@ -123,13 +131,13 @@ export class Grid {
     return [...this.dom.querySelectorAll<CellEl>(":scope > tbody > tr > :is(td, th)")];
   }
 
-  private cellOf(target: EventTarget | null): CellEl | undefined {
+  cellOf(target: EventTarget | null): CellEl | undefined {
     const from = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
     const el = from?.closest<CellEl>("td, th");
     return el && this.specs.has(el) ? el : undefined;
   }
 
-  private rectOf(el: CellEl): Rect {
+  rectOf(el: CellEl): Rect {
     const { r, c, rowspan, colspan } = this.specs.get(el)!;
     return { r1: r, c1: c, r2: r + rowspan - 1, c2: c + colspan - 1 };
   }
@@ -190,6 +198,12 @@ export class Grid {
     this.setPicked(area);
   }
 
+  /** cell のある行（列）をまるごと選ぶ。 */
+  pickLine(kind: Move["kind"], cell: Rect) {
+    this.focus(cell.r1, cell.c1);
+    this.setPicked(kind === "moveRows" ? { ...cell, c1: 0, c2: this.width - 1 } : { ...cell, r1: 0, r2: this.height - 1 });
+  }
+
   private setPicked(area: Rect | undefined) {
     if (!area && !this.picked) return;
     this.picked = area;
@@ -226,6 +240,33 @@ export class Grid {
   deleteCols() {
     const a = this.target;
     if (a) this.run({ kind: "deleteCols", c1: a.c1, c2: a.c2 }, a.r1, Math.max(0, a.c1 - 1));
+  }
+
+  /** 行（列）を、to 番目の行（列）の前に移せるか。 */
+  canMove(kind: Move["kind"], first: number, last: number, to: number): boolean {
+    const spans = this.cells().map((el): [number, number] => {
+      const { r1, r2, c1, c2 } = this.rectOf(el);
+      return kind === "moveRows" ? [r1, r2] : [c1, c2];
+    });
+    return canMove(spans, { first, last, to });
+  }
+
+  move(kind: Move["kind"], first: number, last: number, to: number) {
+    const a = this.current && this.rectOf(this.current);
+    const start = to <= first ? to : to - (last - first + 1);
+    // カーソルのあったセルに戻る。
+    const [r, c] = kind === "moveRows" ? [start, a?.c1 ?? 0] : [a?.r1 ?? 0, start];
+    this.run({ kind, first, last, to }, r, c);
+  }
+
+  /** 1つ隣へ移す。結合したセルの途中になるときは、その先まで進める。 */
+  private nudge(kind: Move["kind"], direction: -1 | 1) {
+    const a = this.target;
+    if (!a) return;
+    const [first, last, size] = kind === "moveRows" ? [a.r1, a.r2, this.height] : [a.c1, a.c2, this.width];
+    for (let to = direction === 1 ? last + 2 : first - 1; to >= 0 && to <= size; to += direction) {
+      if (this.canMove(kind, first, last, to)) return this.move(kind, first, last, to);
+    }
   }
 
   merge() {
@@ -390,7 +431,12 @@ export class Grid {
       else return false;
       return true;
     }
-    if (e.altKey) return false;
+    if (e.altKey) {
+      const [kind, direction] = MOVES[e.key] ?? [];
+      if (!kind || !direction || e.shiftKey) return false;
+      this.nudge(kind, direction);
+      return true;
+    }
     switch (e.key) {
       case "Tab":
         this.step(el, e.shiftKey ? -1 : 1);
