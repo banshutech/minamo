@@ -23,7 +23,7 @@ import up from '@vscode/codicons/src/icons/arrow-up.svg' with { type: 'text' };
 import wholeWord from '@vscode/codicons/src/icons/whole-word.svg' with { type: 'text' };
 
 const add = (turn: number) =>
-  `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><g transform="rotate(${turn} 8 8)"><path d="M8 1.5v6M5 4.5h6"/><rect x="1.5" y="10.5" width="13" height="4" rx="1" fill="currentColor" fill-opacity=".25"/></g></svg>`;
+  `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><g transform="rotate(${turn} 8 8)"><path d="M8 1.5v6M5 4.5h6"/><rect x="1.5" y="10.5" width="13" height="4" rx="1"/><path d="M5.5 10.5v4M10.5 10.5v4"/></g></svg>`;
 
 export const icons = {
   bold,
