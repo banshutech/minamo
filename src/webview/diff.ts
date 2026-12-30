@@ -143,6 +143,14 @@ export interface OwnHunk {
   otherTo: number;
 }
 
+export function takeHunks(own: string, other: string, hunks: readonly OwnHunk[]): string {
+  const [lines, others] = [own.split('\n'), other.split('\n')];
+  for (const { from, to, otherFrom, otherTo } of hunks.toReversed()) {
+    lines.splice(from, to - from, ...others.slice(otherFrom, otherTo));
+  }
+  return lines.join('\n');
+}
+
 export function partnerOf(hunks: readonly OwnHunk[], line: number): number | undefined {
   let shift = 0;
   for (const { from, to, otherFrom, otherTo } of hunks) {

@@ -7,6 +7,7 @@ import {
   lineChanges,
   partnerOf,
   sourceOffsets,
+  takeHunks,
   touchedLines,
 } from '../src/webview/diff';
 
@@ -59,6 +60,29 @@ test('変わった行の中の、変わった言葉に印を付ける', () => {
   const { words } = difference(before, after);
   expect(words.a.map(([from, to]) => before.slice(from, to))).toEqual(['old']);
   expect(words.b.map(([from, to]) => after.slice(from, to))).toEqual(['new']);
+});
+
+test('変更を1つずつ、もう片方に入れられる', () => {
+  const take = (before: string, after: string, pick: (i: number) => boolean) => {
+    const hunks = difference(before, after).hunks.map((h) => ({
+      from: h.fromA,
+      to: h.toA,
+      otherFrom: h.fromB,
+      otherTo: h.toB,
+    }));
+    return takeHunks(
+      before,
+      after,
+      hunks.filter((_, i) => pick(i)),
+    );
+  };
+  const [before, after] = ['a\nb\nc\nd\ne', 'A\nb\nd\ne\nf\n'];
+  expect(take(before, after, (i) => i === 0)).toBe('A\nb\nc\nd\ne');
+  expect(take(before, after, (i) => i === 1)).toBe('a\nb\nd\ne');
+  expect(take(before, after, (i) => i === 2)).toBe('a\nb\nc\nd\ne\nf\n');
+  expect(take(before, after, () => true)).toBe(after);
+  expect(take('a\n', '', () => true)).toBe('');
+  expect(take('', 'a\n', () => true)).toBe('a\n');
 });
 
 test('行の対応を、途中の位置まで求める', () => {

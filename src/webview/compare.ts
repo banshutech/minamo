@@ -1,12 +1,16 @@
 import { type EditorState, type Extension, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view';
-import type { Side } from '../protocol';
+import type { HunkAction, Side } from '../protocol';
 import { difference, type OwnHunk, sourceOffsets } from './diff';
 import { tableAt } from './tables';
 
-interface Compared {
+interface Comparison {
   side: Side;
   other: string;
+  actions: HunkAction[];
+}
+
+export interface Compared extends Comparison {
   otherLines: number;
   hunks: OwnHunk[];
   words: Array<[number, number]>;
@@ -15,12 +19,12 @@ interface Compared {
 
 const HIGHLIGHT = 'differs';
 
-export const compareWith = StateEffect.define<{ side: Side; other: string }>();
+export const compareWith = StateEffect.define<Comparison>();
 
 const differs = Decoration.line({ class: 'differs' });
 const word = Decoration.mark({ class: 'differs-word' });
 
-function read({ doc }: EditorState, side: Side, other: string): Compared {
+function read({ doc }: EditorState, { side, other, actions }: Comparison): Compared {
   const own = doc.toString();
   const isOriginal = side === 'original';
   const found = isOriginal ? difference(own, other) : difference(other, own);
@@ -36,6 +40,7 @@ function read({ doc }: EditorState, side: Side, other: string): Compared {
   return {
     side,
     other,
+    actions,
     otherLines: other.split('\n').length,
     hunks,
     words,
@@ -46,10 +51,10 @@ function read({ doc }: EditorState, side: Side, other: string): Compared {
 export const compared = StateField.define<Compared | undefined>({
   create: () => undefined,
   update(value, tr) {
-    let next: { side: Side; other: string } | undefined = value;
+    let next: Comparison | undefined = value;
     for (const e of tr.effects) if (e.is(compareWith)) next = e.value;
     if (!next || (next === value && !tr.docChanged)) return value;
-    return read(tr.state, next.side, next.other);
+    return read(tr.state, next);
   },
   provide: (f) => [
     EditorView.decorations.from(f, (v) => v?.deco ?? Decoration.none),

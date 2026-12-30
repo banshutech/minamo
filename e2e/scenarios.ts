@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { ALT, CTRL, type Editor, SHIFT, sleep, until, VSCode } from '../vscode-driver/vscode';
 
 const SAMPLE = `# サンプル
@@ -126,6 +126,37 @@ const COMPARED = (() => {
 const MINAMO_DIFF = JSON.stringify({
   'workbench.diffEditorAssociations': { '*.md': 'minamo.editor' },
 });
+
+const git = (dir: string, ...args: string[]) => {
+  const { success, stdout, stderr } = Bun.spawnSync(
+    ['git', '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args],
+    { cwd: dir },
+  );
+  if (!success) throw new Error(stderr.toString());
+  return stdout.toString();
+};
+const changedInGit = (dir: string) => {
+  git(dir, 'init');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-m', 'first');
+  writeFileSync(`${dir}/doc.md`, COMPARED.now);
+  return [];
+};
+async function openChange(code: VSCode, nth: number) {
+  await code.extensionsReady();
+  await code.key('g', CTRL | SHIFT);
+  await code.key('g');
+  const file = `[...document.querySelectorAll(".scm-view .monaco-list-row")].filter((e) => e.textContent.includes("doc.md"))[${nth}]`;
+  const at = await until(
+    '変更の一覧に出る',
+    () =>
+      code.eval<{ x: number; y: number } | null>(
+        `(() => { const b = ${file}?.getBoundingClientRect(); return b ? { x: b.x + 60, y: b.y + b.height / 2 } : null })()`,
+      ),
+    30_000,
+  );
+  await code.click(at.x, at.y);
+}
 
 const changed = (before: string, after: string) => {
   const old = new Set(before.split('\n'));
@@ -1062,35 +1093,10 @@ export const scenarios: Record<string, Scenario> = {
   },
   gitの差分: {
     files: { 'doc.md': COMPARED.old },
-    args(dir) {
-      const git = (...args: string[]) => {
-        const { success, stderr } = Bun.spawnSync(
-          ['git', '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args],
-          { cwd: dir },
-        );
-        if (!success) throw new Error(stderr.toString());
-      };
-      git('init');
-      git('add', '.');
-      git('commit', '-m', 'first');
-      writeFileSync(`${dir}/doc.md`, COMPARED.now);
-      return [];
-    },
+    args: changedInGit,
     async run(code, step) {
       step('変更の一覧から開くとMinamoの差分になり、左が前の版、右が今の版になる');
-      await code.extensionsReady();
-      await code.key('g', CTRL | SHIFT);
-      await code.key('g');
-      const file = `[...document.querySelectorAll(".scm-view .monaco-list-row")].find((e) => e.textContent.includes("doc.md"))`;
-      const at = await until(
-        '変更の一覧に出る',
-        () =>
-          code.eval<{ x: number; y: number } | null>(
-            `(() => { const b = ${file}?.getBoundingClientRect(); return b ? { x: b.x + 60, y: b.y + b.height / 2 } : null })()`,
-          ),
-        30_000,
-      );
-      await code.click(at.x, at.y);
+      await openChange(code, 0);
       const old = await code.editor('', '.original .cm-content');
       const now = await code.editor('', '.modified .cm-content');
       await old.until(
@@ -1119,6 +1125,131 @@ export const scenarios: Record<string, Scenario> = {
       await sleep(500);
       await code.key('m', CTRL | ALT);
       await turnsToMinamo();
+    },
+  },
+  AIのチャットに渡す: {
+    files: {
+      'sample.md': SAMPLE,
+      '.vscode/settings.json': '{"window.menuStyle":"custom","chat.disableAIFeatures":false}',
+    },
+    args(dir) {
+      const stub = (publisher: string, name: string, command: string) => {
+        const at = `${dir}/../ext/${publisher}.${name}-1.0.0`;
+        mkdirSync(at, { recursive: true });
+        const manifest = {
+          name,
+          publisher,
+          version: '1.0.0',
+          engines: { vscode: '^1.100.0' },
+          main: './main.js',
+          contributes: { commands: [{ command, title: 'stub' }] },
+        };
+        writeFileSync(`${at}/package.json`, JSON.stringify(manifest));
+        writeFileSync(
+          `${at}/main.js`,
+          `const v = require("vscode"); exports.activate = () => v.commands.registerCommand("${command}", () => { const e = v.window.activeTextEditor; require("fs").writeFileSync(${JSON.stringify(`${dir}/sent.txt`)}, e ? e.document.getText(e.selection) : "なし"); });`,
+        );
+      };
+      stub('anthropic', 'claude-code', 'claude-vscode.insertAtMention');
+      stub('openai', 'chatgpt', 'chatgpt.addToThread');
+      return [];
+    },
+    async run(code, step) {
+      const e = await code.open('sample.md', 'サンプル');
+      const all = `((r) => { const all = (r) => [...r.querySelectorAll("*")].flatMap((e) => [e, ...(e.shadowRoot ? all(e.shadowRoot) : [])]); return all(r); })(document)`;
+      const items = `${all}.filter((e) => e.matches(".monaco-menu .action-label") && e.textContent.trim())`;
+      const labels = () => code.eval<string[]>(`${items}.map((e) => e.textContent.trim())`);
+      const send = async (find: string, label: string) => {
+        const { x, y } = await e.locate(find);
+        await code.rightClick(x, y);
+        const item = await until('メニューに出る', () =>
+          code.eval<{ x: number; y: number } | null>(
+            `(() => { const b = ${items}.find((e) => e.textContent.trim() === "${label}")?.getBoundingClientRect(); return b?.width ? { x: b.x + 20, y: b.y + b.height / 2 } : null })()`,
+          ),
+        );
+        await sleep(300);
+        await code.click(item.x, item.y);
+      };
+      const sent = (text: string) =>
+        until(`「${text}」が渡る`, async () => (await code.read('sent.txt')) === text);
+      const tabs = () => code.eval<number>(`document.querySelectorAll(".tab").length`);
+      const before = await tabs();
+      step('メニューの並びが、テキストエディタと同じになる');
+      const menu = async (find: string) => {
+        const { x, y } = await e.locate(find);
+        await code.rightClick(x, y);
+        const found = await until('メニューが出る', async () => {
+          const now = await labels();
+          return now.length > 0 && now;
+        });
+        await code.key('Escape');
+        await until('メニューが閉じる', async () => (await labels()).length === 0);
+        return found;
+      };
+      const usual = ['Cut', 'Copy', 'Paste', 'Add to Codex Chat', 'Claude Codeに追加'];
+      const onCell = await menu(`cell("使わないものは消す。")`);
+      if (!same(onCell, ['選択内容をチャットに追加', ...usual])) throw new Error(onCell.join());
+      const unselected = await menu(`line("本文の")`);
+      if (!same(unselected, usual)) throw new Error(unselected.join());
+      step('本文で選んだ範囲が渡り、Minamoに戻る');
+      await e.eval(
+        `const l = line("終わり。"); d.querySelector(".cm-content").focus(); w.getSelection().setBaseAndExtent(l.firstChild, 0, l.firstChild, 3)`,
+      );
+      await sleep(200);
+      await send(`line("終わり。")`, 'Claude Codeに追加');
+      await sent('終わり');
+      await until('裏で開いたタブが閉じる', async () => (await tabs()) === before);
+      await e.until('Minamoが見えている', `d.visibilityState === "visible"`);
+      step('表のセルが渡る');
+      await e.click(`cell("使わないものは消す。")`);
+      await send(`cell("使わないものは消す。")`, 'Add to Codex Chat');
+      await sent('使わないものは消す。');
+    },
+  },
+  差分の出し入れ: {
+    files: { 'doc.md': COMPARED.old },
+    args: changedInGit,
+    async run(code, step) {
+      const staged = () => git(`${code.dir}/ws`, 'show', ':doc.md');
+      const hunk = (name: string, find: string) =>
+        `(() => { const y = ${find}?.getBoundingClientRect().top; return has("#hunks button").find((b) => b.getAttribute("aria-label") === "${name}" && !b.disabled && Math.abs(b.getBoundingClientRect().top - y) < 24) })()`;
+      const [stage, unstage, revert] = [
+        'この変更をステージする',
+        'この変更をステージから外す',
+        'この変更を取り消す',
+      ];
+      step('＋で、その変更だけがステージされ、差分から消える');
+      await openChange(code, 0);
+      const now = await code.editor('', '.modified .cm-content');
+      await now.click(hunk(stage, `cell("直した内容12")`));
+      const one = COMPARED.old.replace('説明12<', '直した内容12<');
+      await until('1つだけステージされる', async () => staged() === one);
+      await now.until('色が消える', `!cell("直した内容12").matches(".differs")`);
+      const old = await code.editor('', '.original .cm-content');
+      await old.until(
+        '外から変わった印は付かない',
+        `!!cell("直した内容12") && !has(".changed").length`,
+      );
+      step('→で、増えた行が消える。Ctrl+Zで戻る');
+      await now.eval(`cell("api_24").scrollIntoView({ block: "start" })`);
+      await sleep(500);
+      await now.click(hunk(revert, `cell("追加した行")`));
+      await now.until('行が消える', `!cell("追加した行")`);
+      await code.key('z', CTRL);
+      await now.until('行が戻る', `!!cell("追加した行")`);
+      if (staged() !== one) throw new Error('取り消しでステージが変わった');
+      step('ステージ済みの差分では、−で外せる');
+      await openChange(code, 0);
+      const index = await code.editor(
+        '',
+        `.modified:has(#hunks [aria-label="${unstage}"]) .cm-content`,
+      );
+      await index.click(hunk(unstage, `cell("直した内容12")`));
+      await until('ステージから外れる', async () => staged() === COMPARED.old);
+      await index.until('ボタンが消える', `!has("#hunks button").length`);
+      if (!(await code.read('doc.md')).includes('直した内容12')) {
+        throw new Error('ファイルが変わった');
+      }
     },
   },
 };

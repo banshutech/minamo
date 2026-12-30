@@ -28,6 +28,7 @@ import { outline } from './outline';
 import { keepFocus } from './refocus';
 import { pasteHtml, pasteUrl } from './paste';
 import { findFromCell, finding, openFind } from './search';
+import { selectedAt } from './selected';
 import { Sync } from './sync';
 import { structure, tables } from './tables';
 import { tableBar } from './tablebar';
@@ -235,6 +236,19 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.defaultPrevented) hideFromHostShortcuts(e);
 });
+
+window.addEventListener(
+  'contextmenu',
+  (e) => {
+    if (!view) return;
+    const selected = selectedAt(view, e.target);
+    const { from, to } = selected;
+    const minamoSelected = from.line !== to.line || from.character !== to.character;
+    root.dataset.vscodeContext = JSON.stringify({ minamoSelected });
+    post({ type: 'menu', ...selected });
+  },
+  true,
+);
 
 const linkAt = (e: MouseEvent) =>
   e.target instanceof Element

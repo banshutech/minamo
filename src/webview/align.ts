@@ -11,6 +11,7 @@ import type { BetweenPanes } from '../protocol';
 import { compared, paintWidgets } from './compare';
 import { along, type Knot, partnerOf } from './diff';
 import { post } from './host';
+import { gutterWidth, HunkButtons } from './hunkbuttons';
 import { tableAt, tableBox } from './tables';
 
 const LINES_ABOVE_FIRST = 3;
@@ -149,6 +150,7 @@ function topOf(view: EditorView, line: number): number {
 const pane = ViewPlugin.fromClass(
   class {
     private readonly rail = document.createElement('div');
+    private readonly buttons: HunkButtons;
     private target: Target | undefined;
     private frame = 0;
     private timer: ReturnType<typeof setTimeout> | undefined;
@@ -159,6 +161,7 @@ const pane = ViewPlugin.fromClass(
     constructor(private readonly view: EditorView) {
       this.rail.id = 'rail';
       view.dom.append(this.rail);
+      this.buttons = new HunkButtons(view);
       view.scrollDOM.addEventListener('scroll', this.onScroll, { passive: true });
       for (const type of TAKES_LEAD) {
         window.addEventListener(type, this.lead, { capture: true, passive: true });
@@ -169,6 +172,7 @@ const pane = ViewPlugin.fromClass(
       cancelAnimationFrame(this.frame);
       clearTimeout(this.timer);
       this.rail.remove();
+      this.buttons.destroy();
       this.view.scrollDOM.removeEventListener('scroll', this.onScroll);
       for (const type of TAKES_LEAD) {
         window.removeEventListener(type, this.lead, { capture: true });
@@ -293,7 +297,16 @@ const pane = ViewPlugin.fromClass(
           const now = view.state.field(compared)!;
           const all = view.scrollDOM.scrollHeight;
           const at = (line: number) => ((topOf(view, line) + view.documentPadding.top) / all) * 100;
+          const { above } = view.state.field(spaces);
+          const { from, to } = view.viewport;
+          const [first, last] = [lineOf(view, from), lineOf(view, to) + 1];
+          const seen = now.hunks.filter((h) => h.from <= last && h.to >= first);
           return {
+            boxes: seen.map((hunk) => {
+              const top = topOf(view, hunk.from) + view.documentPadding.top;
+              const bottom = topOf(view, hunk.to) + view.documentPadding.top;
+              return { hunk, top: top - (above.get(hunk.from) ?? 0), bottom };
+            }),
             own: edges(view),
             marks: now.hunks.map((h) => ({
               from: at(h.from),
@@ -302,7 +315,8 @@ const pane = ViewPlugin.fromClass(
             })),
           };
         },
-        write: ({ own, marks }, view) => {
+        write: ({ boxes, own, marks }, view) => {
+          this.buttons.draw(view.state.field(compared)!, boxes);
           this.rail.replaceChildren(
             ...marks.map((m) => {
               const el = document.createElement('i');
@@ -354,4 +368,4 @@ const pane = ViewPlugin.fromClass(
 export const fromPartner = (view: EditorView, m: BetweenPanes): void =>
   view.plugin(pane)?.receive(m);
 
-export const align: Extension = [spaces, pane];
+export const align: Extension = [spaces, pane, gutterWidth];

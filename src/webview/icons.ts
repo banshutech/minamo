@@ -12,9 +12,12 @@ import link from '@vscode/codicons/src/icons/link.svg' with { type: 'text' };
 import ordered from '@vscode/codicons/src/icons/list-ordered.svg' with { type: 'text' };
 import outline from '@vscode/codicons/src/icons/list-tree.svg' with { type: 'text' };
 import quote from '@vscode/codicons/src/icons/quote.svg' with { type: 'text' };
+import plus from '@vscode/codicons/src/icons/add.svg' with { type: 'text' };
 import regex from '@vscode/codicons/src/icons/regex.svg' with { type: 'text' };
 import replace from '@vscode/codicons/src/icons/replace.svg' with { type: 'text' };
 import replaceAll from '@vscode/codicons/src/icons/replace-all.svg' with { type: 'text' };
+import minus from '@vscode/codicons/src/icons/remove.svg' with { type: 'text' };
+import right from '@vscode/codicons/src/icons/arrow-right.svg' with { type: 'text' };
 import strike from '@vscode/codicons/src/icons/strikethrough.svg' with { type: 'text' };
 import table from '@vscode/codicons/src/icons/table.svg' with { type: 'text' };
 import trash from '@vscode/codicons/src/icons/trash.svg' with { type: 'text' };
@@ -46,6 +49,9 @@ export const icons = {
   regex,
   up,
   down,
+  right,
+  plus,
+  minus,
   close,
   replace,
   replaceAll,

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { BetweenPanes, FromHost } from './protocol';
+import type { BetweenPanes, FromHost, HunkAction, ToHost } from './protocol';
 import { lf } from './text';
 
 export interface Pane {
@@ -13,10 +13,13 @@ interface Pair {
   modified: Pane;
 }
 
+const INDEX_WAIT_MS = 5000;
+
 export class Pairs implements vscode.Disposable {
   private readonly panes: Pane[] = [];
   private readonly loaded = new Set<Pane>();
   private readonly pairs = new Map<Pane, Promise<Pair>>();
+  private readonly writing = new Set<Pair>();
   private readonly timers = new Map<Pane, ReturnType<typeof setTimeout>>();
   private readonly subscriptions = [
     vscode.window.tabGroups.onDidChangeTabs(() => this.match()),
@@ -50,6 +53,26 @@ export class Pairs implements vscode.Disposable {
     this.withPartner(pane, (partner) => partner.post(m));
   }
 
+  async writeIndex(pane: Pane, { was, text }: ToHost & { type: 'index' }): Promise<void> {
+    const pair = await this.pairs.get(pane);
+    const index = pair && indexIn(pair);
+    if (!index || this.writing.has(pair)) return;
+    const { doc, file } = index;
+    this.writing.add(pair);
+    try {
+      if (lf(doc.getText()) !== was) return;
+      const contents = doc.eol === vscode.EndOfLine.CRLF ? text.replace(/\n/g, '\r\n') : text;
+      await vscode.commands.executeCommand('git.diff.stageHunk', {
+        modifiedUri: file,
+        originalWithModifiedChanges: contents,
+      });
+      if (!(await becomes(doc, text))) throw new Error('ステージの内容を変えられませんでした。');
+    } finally {
+      this.writing.delete(pair);
+      this.send(pane);
+    }
+  }
+
   dispose(): void {
     for (const s of this.subscriptions) s.dispose();
     for (const t of this.timers.values()) clearTimeout(t);
@@ -81,9 +104,10 @@ export class Pairs implements vscode.Disposable {
   }
 
   private send(pane: Pane) {
-    this.withPartner(pane, (partner, side) =>
-      pane.post({ type: 'compare', side, other: lf(partner.doc.getText()) }),
-    );
+    this.withPartner(pane, (partner, side) => {
+      const actions = side === 'modified' ? actionsFor({ original: partner, modified: pane }) : [];
+      pane.post({ type: 'compare', side, other: lf(partner.doc.getText()), actions });
+    });
   }
 
   private withPartner(pane: Pane, run: (partner: Pane, side: keyof Pair) => void) {
@@ -116,13 +140,51 @@ const nameOf = (uri: vscode.Uri) => uri.path.slice(uri.path.lastIndexOf('/') + 1
 const INDEX = '~';
 const NEWEST = '';
 
+const isEditable = (uri: vscode.Uri) =>
+  vscode.workspace.fs.isWritableFileSystem(uri.scheme) === true;
+const readGit = (uri: vscode.Uri) => JSON.parse(uri.query) as { path: string; ref: string };
+const refOf = (uri: vscode.Uri) => (uri.scheme === 'git' ? readGit(uri).ref : undefined);
+
+function indexIn({ original, modified }: Pair) {
+  const [before, after] = [original.doc.uri, modified.doc.uri];
+  if (refOf(before) === INDEX && after.scheme === 'file') {
+    return { doc: original.doc, file: after, action: 'stage' as const };
+  }
+  if (refOf(before) === 'HEAD' && refOf(after) === NEWEST) {
+    const file = vscode.Uri.file(readGit(after).path);
+    return { doc: modified.doc, file, action: 'unstage' as const };
+  }
+  return undefined;
+}
+
+function actionsFor(pair: Pair): HunkAction[] {
+  const index = indexIn(pair);
+  return [
+    ...(index ? [index.action] : []),
+    ...(isEditable(pair.modified.doc.uri) ? (['revert'] as const) : []),
+  ];
+}
+
+function becomes(doc: vscode.TextDocument, text: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const finish = (done: boolean) => {
+      clearTimeout(timer);
+      changes.dispose();
+      resolve(done);
+    };
+    const check = () => {
+      if (lf(doc.getText()) === text) finish(true);
+    };
+    const timer = setTimeout(() => finish(false), INDEX_WAIT_MS);
+    const changes = vscode.workspace.onDidChangeTextDocument((e) => e.document === doc && check());
+    check();
+  });
+}
+
 async function isOlder(a: vscode.Uri, b: vscode.Uri, label: string): Promise<boolean> {
-  const editable = (uri: vscode.Uri) =>
-    vscode.workspace.fs.isWritableFileSystem(uri.scheme) === true;
-  if (editable(a) !== editable(b)) return editable(b);
+  if (isEditable(a) !== isEditable(b)) return isEditable(b);
   if (a.scheme !== 'git' || b.scheme !== 'git') return !label.startsWith(nameOf(b));
-  const read = (uri: vscode.Uri) => JSON.parse(uri.query) as { path: string; ref: string };
-  const [x, y] = [read(a), read(b)];
+  const [x, y] = [readGit(a), readGit(b)];
   const age = (ref: string) => [NEWEST, INDEX].indexOf(ref) + 1 || Infinity;
   if (age(x.ref) !== age(y.ref)) return age(x.ref) > age(y.ref);
   const repository = vscode.extensions

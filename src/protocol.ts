@@ -1,7 +1,19 @@
 import type { Colors } from './colors';
 import type { WireEdit } from './webview/sync';
 
+export interface Point {
+  line: number;
+  character: number;
+}
+
+export interface Selected {
+  from: Point;
+  to: Point;
+}
+
 export type Side = 'original' | 'modified';
+
+export type HunkAction = 'stage' | 'unstage' | 'revert';
 
 export type BetweenPanes =
   | { type: 'scroll'; line: number; offset: number; left: number }
@@ -25,7 +37,7 @@ export type FromHost =
   | { type: 'jump'; id: string }
   | { type: 'missingLinks'; links: string[] }
   | { type: 'imagesChanged' }
-  | { type: 'compare'; side: Side; other: string }
+  | { type: 'compare'; side: Side; other: string; actions: HunkAction[] }
   | { type: 'colors'; colors: Colors };
 
 export type ToHost =
@@ -36,6 +48,8 @@ export type ToHost =
   | { type: 'outline'; open: boolean }
   | ({ type: 'edit' } & WireEdit)
   | { type: 'save' }
+  | ({ type: 'menu' } & Selected)
+  | { type: 'index'; was: string; text: string }
   | { type: 'line'; line: number }
   | { type: 'link'; href: string }
   | {

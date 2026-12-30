@@ -120,6 +120,7 @@ export class Editor {
   constructor(
     private readonly code: VSCode,
     private readonly target: Target,
+    private readonly id: string,
   ) {}
   eval<T>(body: string): Promise<T> {
     return this.target.eval<T>(`(async () => { ${PRELUDE} ${body} })()`);
@@ -134,7 +135,7 @@ export class Editor {
       ),
     );
     const frame = await this.code.eval<Point>(
-      `(() => { const b = [...document.querySelectorAll("iframe")].map((f) => f.getBoundingClientRect()).find((b) => b.width > 200 && b.height > 200 && b.x >= 0); return { x: b.x, y: b.y } })()`,
+      `(() => { const b = [...document.querySelectorAll("iframe")].find((f) => f.src.includes(${JSON.stringify(this.id)})).getBoundingClientRect(); return { x: b.x, y: b.y } })()`,
     );
     return { x: frame.x + box.x, y: frame.y + box.y };
   }
@@ -295,7 +296,7 @@ export class VSCode {
           (t) => t.type === 'iframe' && /extensionId=banshutech\.minamo/.test(t.url),
         )) {
           const target = await Target.connect(t.webSocketDebuggerUrl);
-          const e = new Editor(this, target);
+          const e = new Editor(this, target, new URL(t.url).searchParams.get('id')!);
           const ok = await e
             .eval(
               `return d.visibilityState === "visible" && !!d.querySelector(${JSON.stringify(content)})?.innerText.includes(${JSON.stringify(text)})`,
@@ -340,6 +341,18 @@ export class VSCode {
         modifiers,
         button: idle ? 'none' : 'left',
         clickCount: idle ? 0 : 1,
+      });
+    }
+    await sleep(120);
+  }
+  async rightClick(x: number, y: number): Promise<void> {
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await this.page.send('Input.dispatchMouseEvent', {
+        type,
+        x,
+        y,
+        button: 'right',
+        clickCount: 1,
       });
     }
     await sleep(120);

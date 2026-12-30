@@ -47,6 +47,21 @@
         "title": "整形した差分を表示",
         "category": "Markdown",
         "icon": "$(open-preview)"
+      },
+      {
+        "command": "minamo.addToClaude",
+        "title": "Claude Codeに追加",
+        "category": "Minamo"
+      },
+      {
+        "command": "minamo.addToCodex",
+        "title": "Add to Codex Chat",
+        "category": "Minamo"
+      },
+      {
+        "command": "minamo.addToChat",
+        "title": "選択内容をチャットに追加",
+        "category": "Minamo"
       }
     ],
     "menus": {
@@ -67,7 +82,36 @@
           "when": "activeEditor == 'workbench.editors.textDiffEditor' && resourceLangId == markdown"
         }
       ],
+      "webview/context": [
+        {
+          "command": "minamo.addToClaude",
+          "group": "codex@2",
+          "when": "minamoFile && minamo.addToClaude.installed"
+        },
+        {
+          "command": "minamo.addToCodex",
+          "group": "codex@1",
+          "when": "minamoFile && minamo.addToCodex.installed"
+        },
+        {
+          "command": "minamo.addToChat",
+          "group": "1_chat@1",
+          "when": "minamoFile && minamoSelected && chatIsEnabled"
+        }
+      ],
       "commandPalette": [
+        {
+          "command": "minamo.addToClaude",
+          "when": "false"
+        },
+        {
+          "command": "minamo.addToCodex",
+          "when": "false"
+        },
+        {
+          "command": "minamo.addToChat",
+          "when": "false"
+        },
         {
           "command": "minamo.showSource",
           "when": "activeCustomEditorId == 'minamo.editor' || activeEditor == 'workbench.editor.sidebysideEditor' && resourceLangId == markdown"

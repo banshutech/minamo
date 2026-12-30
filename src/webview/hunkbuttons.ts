@@ -1,0 +1,110 @@
+import { EditorView } from '@codemirror/view';
+import type { HunkAction } from '../protocol';
+import { minimalReplace } from '../table';
+import { button, group, type Look } from './button';
+import { type Compared, compared } from './compare';
+import { type OwnHunk, takeHunks } from './diff';
+import { post } from './host';
+
+const BUTTON_WIDTH = 21;
+const BUTTON_HEIGHT = 22;
+
+const LOOKS: Record<HunkAction, Look> = {
+  stage: { icon: 'plus', name: 'この変更をステージする' },
+  unstage: { icon: 'minus', name: 'この変更をステージから外す' },
+  revert: { icon: 'right', name: 'この変更を取り消す' },
+};
+
+interface Box {
+  hunk: OwnHunk;
+  top: number;
+  bottom: number;
+}
+
+interface Place {
+  hunks: OwnHunk[];
+  top: number;
+  bottom: number;
+}
+
+function withoutOverlap(boxes: Box[]): Place[] {
+  const out: Place[] = [];
+  for (const { hunk, top, bottom } of boxes) {
+    const last = out.at(-1);
+    if (last && top - last.top < BUTTON_HEIGHT) {
+      last.hunks.push(hunk);
+      last.bottom = Math.max(last.bottom, bottom);
+    } else out.push({ hunks: [hunk], top, bottom });
+  }
+  return out;
+}
+
+const flip = ({ from, to, otherFrom, otherTo }: OwnHunk): OwnHunk => ({
+  from: otherFrom,
+  to: otherTo,
+  otherFrom: from,
+  otherTo: to,
+});
+
+export class HunkButtons {
+  private readonly layer = document.createElement('div');
+  private shown: Compared | undefined;
+  private drawn = '';
+
+  constructor(private readonly view: EditorView) {
+    this.layer.id = 'hunks';
+    view.scrollDOM.append(this.layer);
+  }
+
+  destroy(): void {
+    this.layer.remove();
+  }
+
+  draw(now: Compared, boxes: Box[]): void {
+    const places = now.actions.length ? withoutOverlap(boxes) : [];
+    const key = JSON.stringify(places);
+    if (now === this.shown && key === this.drawn) return;
+    this.shown = now;
+    this.drawn = key;
+    this.layer.replaceChildren(
+      ...places.map(({ hunks, top, bottom }) => {
+        const el = document.createElement('div');
+        el.style.top = `${top}px`;
+        el.style.height = `${Math.max(bottom - top, BUTTON_HEIGHT)}px`;
+        el.append(
+          group(...now.actions.map((a) => button(LOOKS[a], () => this.run(a, now, hunks)))),
+        );
+        return el;
+      }),
+    );
+  }
+
+  private run(action: HunkAction, { other }: Compared, hunks: OwnHunk[]) {
+    const own = this.view.state.doc.toString();
+    if (action === 'stage') {
+      return this.writeIndex(other, takeHunks(other, own, hunks.map(flip)));
+    }
+    const text = takeHunks(own, other, hunks);
+    if (action === 'unstage') return this.writeIndex(own, text);
+    const change = minimalReplace(own, text);
+    if (!change) return;
+    const { start: from, end: to, text: insert } = change;
+    const undoReturnsHere = { anchor: from };
+    this.view.dispatch({ selection: undoReturnsHere });
+    this.view.dispatch({ changes: { from, to, insert }, userEvent: 'input' });
+    this.view.focus();
+  }
+
+  private writeIndex(was: string, text: string) {
+    for (const b of this.layer.querySelectorAll('button')) b.disabled = true;
+    post({ type: 'index', was, text });
+  }
+}
+
+export const gutterWidth = EditorView.editorAttributes.compute([compared], (state) => {
+  const count = state.field(compared)?.actions.length ?? 0;
+  const attributes: Record<string, string> = count
+    ? { class: 'with-buttons', style: `--gutter: ${count * BUTTON_WIDTH + 4}px` }
+    : {};
+  return attributes;
+});

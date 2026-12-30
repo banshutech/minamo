@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { chats, rememberSelected } from './chats';
 import { type Colors, pickColors, readRules } from './colors';
 import { listFiles, missingLinks, openLink } from './links';
 import { Pairs, type Pane } from './pairs';
@@ -27,6 +28,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   context.subscriptions.push(
     pairs,
+    chats(),
     offerReload(context),
     images,
     images.onDidChange(() => {
@@ -107,7 +109,7 @@ class Provider implements vscode.CustomTextEditorProvider {
         ...(vscode.workspace.workspaceFolders ?? []).map((f) => f.uri),
       ],
     };
-    web.html = page(web, dist, folder);
+    web.html = page(web, dist, doc.uri);
 
     const post = (m: FromHost) => void web.postMessage(m);
     const document = new SharedDocument(doc, post);
@@ -151,6 +153,11 @@ class Provider implements vscode.CustomTextEditorProvider {
           return document.edit(m);
         case 'save':
           return document.save();
+        case 'menu':
+          return rememberSelected({ doc, column: panel.viewColumn, selected: m });
+        case 'index':
+          void pairs.writeIndex(pane, m).catch(report);
+          return;
         case 'line':
           topLines.set(key, m.line);
           return;
@@ -228,7 +235,8 @@ class SharedDocument {
     const text = lf(this.doc.getText());
     if (text === this.known) return;
     this.known = text;
-    this.post({ type: 'external', text, generation: ++this.generation, foreign: !this.saving });
+    const foreign = !this.saving && this.doc.uri.scheme !== 'git';
+    this.post({ type: 'external', text, generation: ++this.generation, foreign });
   }
 
   async save() {
@@ -275,7 +283,8 @@ function position(text: string, offset: number): vscode.Position {
   );
 }
 
-function page(web: vscode.Webview, dist: vscode.Uri, folder: vscode.Uri): string {
+function page(web: vscode.Webview, dist: vscode.Uri, file: vscode.Uri): string {
+  const folder = vscode.Uri.joinPath(file, '..');
   const src = (f: string) => web.asWebviewUri(vscode.Uri.joinPath(dist, f)).toString();
   const csp = `default-src 'none'; script-src ${web.cspSource}; style-src ${web.cspSource} 'unsafe-inline'; img-src ${web.cspSource} https: data:; font-src ${web.cspSource}; form-action 'none'; base-uri ${web.cspSource}`;
   return `<!DOCTYPE html>
@@ -283,5 +292,5 @@ function page(web: vscode.Webview, dist: vscode.Uri, folder: vscode.Uri): string
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <base href="${web.asWebviewUri(folder).toString()}/">
 <link rel="stylesheet" href="${src('web/style.css')}">
-</head><body><script type="module" src="${src('web/main.js')}"></script></body></html>`;
+</head><body data-vscode-context='{"minamoFile":${file.scheme === 'file'}}'><script type="module" src="${src('web/main.js')}"></script></body></html>`;
 }
