@@ -145,6 +145,34 @@ echo
 本文二
 `;
 
+const PRINT = `# 刷る
+
+本文の **太字** と \`code\` と $x^2$。
+
+> [!WARNING]
+> 気をつける
+
+- [x] 済んだ
+- [ ] まだ
+
+| 列 | 値 |
+| --- | --- |
+| a | 1 |
+
+<table><tr><td rowspan="2">結合</td><td>上</td></tr><tr><td>下</td></tr></table>
+
+\`\`\`ts
+const answer: number = 42; // 答え
+\`\`\`
+
+\`\`\`mermaid
+graph LR
+  A[始め] --> B[終わり]
+\`\`\`
+
+![点](dot.svg)
+`;
+
 const MINAMO_DIFF = JSON.stringify({
   'workbench.diffEditorAssociations': { '*.md': 'minamo.editor' },
 });
@@ -1142,6 +1170,37 @@ export const scenarios: Record<string, Scenario> = {
         `heading("二の節").hasAttribute("aria-current") || w.getSelection().focusNode?.parentElement?.closest(".cm-line")?.textContent.includes("二の節")`,
       );
       await code.saved('文書は変わらない', 'fold.md', (s) => s === FOLD);
+    },
+  },
+  PDFに出力: {
+    files: { 'print.md': PRINT, 'dot.svg': svg(40) },
+    async run(code, step) {
+      await code.open('print.md', '刷る');
+      step('右上のボタンで保存先を聞き、PDFを作る');
+      await code.action('PDFに出力');
+      await until('保存先を聞く', () =>
+        code.eval<string | null>(SAVE_AS).then((v) => !!v?.endsWith('print.pdf')),
+      );
+      await code.key('Enter');
+      await until(
+        'PDFができる',
+        async () =>
+          (
+            await Bun.file(`${code.dir}/ws/print.pdf`)
+              .bytes()
+              .catch(() => new Uint8Array())
+          ).length > 1000,
+        60_000,
+      );
+      const head = new TextDecoder().decode(
+        (await Bun.file(`${code.dir}/ws/print.pdf`).bytes()).slice(0, 5),
+      );
+      if (head !== '%PDF-') throw new Error(`PDFではない: ${head}`);
+      await until('できたと知らせる', () =>
+        code.eval(
+          `[...document.querySelectorAll(".notification-list-item")].some((n) => n.textContent.includes("print.pdf を保存しました"))`,
+        ),
+      );
     },
   },
   Minamoの差分: {

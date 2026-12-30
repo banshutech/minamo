@@ -215,6 +215,7 @@ export class VSCode {
         'chat.disableAIFeatures': true,
         'window.restoreWindows': 'none',
         'workbench.hover.delay': 600_000,
+        'files.simpleDialog.enable': true,
       }),
     );
     for (const [name, text] of Object.entries(files)) await Bun.write(join(dir, 'ws', name), text);

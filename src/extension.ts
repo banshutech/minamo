@@ -3,6 +3,7 @@ import { chats, rememberSelected } from './chats';
 import { type Colors, pickColors, readRules } from './colors';
 import { listFiles, missingLinks, openLink } from './links';
 import { Pairs, type Pane } from './pairs';
+import { exportPdf } from './pdf';
 import type { FromHost, ToHost } from './protocol';
 import { saveImage } from './saveimage';
 import { minimalReplace } from './table';
@@ -29,6 +30,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     pairs,
     chats(),
+    exportPdf(context.extensionUri),
     offerReload(context),
     images,
     images.onDidChange(() => {

@@ -11,6 +11,7 @@ import {
 } from '@codemirror/view';
 import { codeOf } from '../blocks';
 import { texOf } from '../math';
+import { type Alert, alertIn, alertTitle } from './alerts';
 import { draw } from './draw';
 import { drawings } from './drawings';
 import { post } from './host';
@@ -120,18 +121,7 @@ class CopyButton extends WidgetType {
   }
 }
 
-const ALERTS = {
-  note: ['Note', icons.info],
-  tip: ['Tip', icons.lightbulb],
-  important: ['Important', icons.report],
-  warning: ['Warning', icons.warning],
-  caution: ['Caution', icons.caution],
-} as const;
-type Alert = keyof typeof ALERTS;
-const alertOf = (line: string) =>
-  /^\s*>\s*\[!(note|tip|important|warning|caution)\]\s*$/i.exec(line)?.[1].toLowerCase() as
-    | Alert
-    | undefined;
+const alertOf = (line: string) => alertIn(line.replace(/^\s*>/, ''));
 
 class AlertTitle extends WidgetType {
   constructor(readonly kind: Alert) {
@@ -141,12 +131,7 @@ class AlertTitle extends WidgetType {
     return o.kind === this.kind;
   }
   toDOM() {
-    const el = document.createElement('span');
-    el.className = 'alert-title';
-    const [name, icon] = ALERTS[this.kind];
-    el.innerHTML = icon;
-    el.append(name);
-    return el;
+    return alertTitle(this.kind, 'span');
   }
   ignoreEvent() {
     return false;

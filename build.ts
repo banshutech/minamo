@@ -20,7 +20,16 @@ const results = await Promise.all([
     minify: true,
     metafile: true,
   }),
+  Bun.build({
+    entrypoints: ['src/print/print.ts'],
+    outdir: 'dist/print',
+    target: 'browser',
+    format: 'iife',
+    minify: true,
+    metafile: true,
+  }),
 ]);
+await Bun.write('dist/print/print.css', Bun.file('src/print/print.css'));
 await Bun.write('dist/web/style.css', Bun.file('src/webview/style.css'));
 const katex = 'node_modules/katex/dist';
 await Bun.write('dist/web/katex/katex.min.css', Bun.file(`${katex}/katex.min.css`));
