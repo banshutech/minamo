@@ -730,6 +730,26 @@ export const scenarios: Record<string, Scenario> = {
       await shown('next.md', 'b.drawio.svg');
     },
   },
+  表の折り返し: {
+    files: {
+      'wrap.md': `# 折り返し\n\n| チップ | アライメント | 説明 |\n| --- | --- | --- |\n| STM32H753 | \`ARM_CM4F\` | ${'割り込みハンドラの中かどうかを判定する。'.repeat(12)} |\n`,
+    },
+    async run(code, step) {
+      const e = await code.open('wrap.md', '折り返し');
+      step('説明が長くても、短い列の単語は途中で折り返さない');
+      await e.until(
+        '単語が1行に収まる',
+        `(() => {
+          const cells = [...d.querySelectorAll("tr > :not(:last-child)")];
+          return cells.length === 4 && cells.every((c) => {
+            const range = d.createRange();
+            range.selectNodeContents((c.querySelector("code") ?? c).firstChild);
+            return range.getClientRects().length === 1;
+          });
+        })()`,
+      );
+    },
+  },
   行と列を移す: {
     files: { 'sample.md': SAMPLE },
     async run(code, step) {
