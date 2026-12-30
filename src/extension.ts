@@ -10,7 +10,6 @@ import { offerReload } from './update';
 import { applyWire } from './webview/sync';
 
 const EDITOR = 'minamo.editor';
-const RENDERED_DIFF = 'vscode.markdown.preview.editor';
 const SOURCE_SCROLL_MARGIN = 10;
 
 const topLines = new Map<string, number>();
@@ -62,7 +61,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       await reopen(EDITOR);
     }),
-    vscode.commands.registerCommand('minamo.showRenderedDiff', () => reopen(RENDERED_DIFF)),
+    vscode.commands.registerCommand('minamo.showRenderedDiff', () => reopen(EDITOR)),
   );
 }
 

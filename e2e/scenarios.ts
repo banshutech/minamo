@@ -1000,26 +1000,6 @@ export const scenarios: Record<string, Scenario> = {
       );
     },
   },
-  差分: {
-    files: { 'old.md': SAMPLE, 'new.md': SAMPLE.replace('OSが決める', 'OSが起動時に決める') },
-    args: (dir) => ['--diff', `${dir}/old.md`, `${dir}/new.md`],
-    async run(code, step) {
-      step('最初はテキストの差分');
-      await code.extensionsReady();
-      await until(
-        '差分が開く',
-        () => code.eval(`!!document.querySelector(".monaco-diff-editor")`),
-        20_000,
-      );
-      step('ボタンで整形した差分に切り替わる');
-      await code.action('整形した差分を表示');
-      await until('テキストの差分が消える', () =>
-        code.eval(
-          `!document.querySelector(".monaco-diff-editor") && !!document.querySelector("iframe")`,
-        ),
-      );
-    },
-  },
   Minamoの差分: {
     files: {
       '.vscode/settings.json': MINAMO_DIFF,
@@ -1081,10 +1061,7 @@ export const scenarios: Record<string, Scenario> = {
     },
   },
   gitの差分: {
-    files: {
-      '.vscode/settings.json': MINAMO_DIFF,
-      'doc.md': COMPARED.old,
-    },
+    files: { 'doc.md': COMPARED.old },
     args(dir) {
       const git = (...args: string[]) => {
         const { success, stderr } = Bun.spawnSync(
@@ -1100,7 +1077,7 @@ export const scenarios: Record<string, Scenario> = {
       return [];
     },
     async run(code, step) {
-      step('変更の一覧から開くと、左が前の版、右が今の版になる');
+      step('変更の一覧から開くとMinamoの差分になり、左が前の版、右が今の版になる');
       await code.extensionsReady();
       await code.key('g', CTRL | SHIFT);
       await code.key('g');
@@ -1124,6 +1101,24 @@ export const scenarios: Record<string, Scenario> = {
         '今の説明',
         `!!d.querySelector(".modified") && !!cell("直した内容12")?.matches(".differs")`,
       );
+      const isSource = `!!document.querySelector(".monaco-diff-editor")`;
+      const turnsToSource = () => until('ソースの差分になる', () => code.eval(isSource));
+      const turnsToMinamo = async () => {
+        await until('ソースの差分が消える', () => code.eval(`!${isSource}`));
+        return code.editor('', '.modified .cm-content');
+      };
+      step('ボタンでソースの差分と行き来する');
+      await code.action('ソースを表示');
+      await turnsToSource();
+      await code.action('整形した差分を表示');
+      const back = await turnsToMinamo();
+      step('Ctrl+Alt+Mでも行き来する');
+      await back.click(`cell("api_12")`);
+      await code.key('m', CTRL | ALT);
+      await turnsToSource();
+      await sleep(500);
+      await code.key('m', CTRL | ALT);
+      await turnsToMinamo();
     },
   },
 };

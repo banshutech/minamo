@@ -54,7 +54,7 @@
         {
           "command": "minamo.showSource",
           "group": "navigation@1",
-          "when": "activeCustomEditorId == 'minamo.editor'"
+          "when": "activeCustomEditorId == 'minamo.editor' || activeEditor == 'workbench.editor.sidebysideEditor' && resourceLangId == markdown"
         },
         {
           "command": "minamo.showEditor",
@@ -70,7 +70,7 @@
       "commandPalette": [
         {
           "command": "minamo.showSource",
-          "when": "activeCustomEditorId == 'minamo.editor'"
+          "when": "activeCustomEditorId == 'minamo.editor' || activeEditor == 'workbench.editor.sidebysideEditor' && resourceLangId == markdown"
         },
         {
           "command": "minamo.showEditor",
@@ -86,7 +86,7 @@
       {
         "command": "minamo.showSource",
         "key": "ctrl+alt+m",
-        "when": "activeCustomEditorId == 'minamo.editor'"
+        "when": "activeCustomEditorId == 'minamo.editor' || activeEditor == 'workbench.editor.sidebysideEditor' && resourceLangId == markdown"
       },
       {
         "command": "minamo.showEditor",
@@ -113,7 +113,7 @@
         ],
         "priority": {
           "textEditor": "default",
-          "diffEditor": "explicit"
+          "diffEditor": "default"
         }
       }
     ]
