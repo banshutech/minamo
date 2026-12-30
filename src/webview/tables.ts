@@ -13,7 +13,7 @@ import { targets } from './links';
 
 type Cell = CellSpec & Place;
 
-interface TableSpec extends Place {
+export interface TableSpec extends Place {
   kind: keyof typeof formats;
   from: number;
   to: number;
@@ -189,13 +189,14 @@ function gridHost(view: EditorView, box: HTMLElement): GridHost {
   };
 }
 
+export const tableBox = (view: EditorView, t: TableSpec): HTMLElement | undefined =>
+  [...view.contentDOM.querySelectorAll<HTMLElement>('.table-box')].find(
+    (el) => tableAt(view.state, view.posAtDOM(el)) === t,
+  );
+
 function gridAt(view: EditorView, pos: number): Grid | undefined {
   const t = tableAt(view.state, pos);
-  const box =
-    t &&
-    [...view.contentDOM.querySelectorAll<HTMLElement>('.table-box')].find(
-      (el) => tableAt(view.state, view.posAtDOM(el)) === t,
-    );
+  const box = t && tableBox(view, t);
   return box && grids.get(box)?.grid;
 }
 

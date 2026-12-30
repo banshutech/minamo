@@ -1,4 +1,5 @@
-import { ALT, CTRL, SHIFT, sleep, until, VSCode } from '../vscode-driver/vscode';
+import { writeFileSync } from 'node:fs';
+import { ALT, CTRL, type Editor, SHIFT, sleep, until, VSCode } from '../vscode-driver/vscode';
 
 const SAMPLE = `# サンプル
 
@@ -106,6 +107,25 @@ flowchart LR
 
 最後の行
 `;
+
+const COMPARED = (() => {
+  const lines = (name: string, n: number) =>
+    Array.from({ length: n }, (_, i) => `${name}${i + 1}の段落。\n`).join('\n');
+  const row = (i: number) =>
+    `<tr>${i % 10 === 0 ? `<th rowspan="10">分類${i / 10}</th>` : ''}<td><code>api_${i}</code></td><td>説明${i}</td></tr>`;
+  const table = Array.from({ length: 40 }, (_, i) => row(i)).join('\n');
+  const old = `# 比較\n\n${lines('前書き', 40)}\n<table>\n${table}\n</table>\n\n${lines('後書き', 60)}`;
+  const now = old
+    .replace('説明12<', '直した内容12<')
+    .replace(row(25), `${row(25)}\n<tr><td>追加した行</td><td>${'長い説明。'.repeat(20)}</td></tr>`)
+    .replace('rowspan="10">分類2<', 'rowspan="11">分類2<')
+    .replace('後書き20の段落。\n\n', '')
+    .replace('後書き40の', '後書き40の直した');
+  return { old, now };
+})();
+const MINAMO_DIFF = JSON.stringify({
+  'workbench.diffEditorAssociations': { '*.md': 'minamo.editor' },
+});
 
 const changed = (before: string, after: string) => {
   const old = new Set(before.split('\n'));
@@ -997,6 +1017,112 @@ export const scenarios: Record<string, Scenario> = {
         code.eval(
           `!document.querySelector(".monaco-diff-editor") && !!document.querySelector("iframe")`,
         ),
+      );
+    },
+  },
+  Minamoの差分: {
+    files: {
+      '.vscode/settings.json': MINAMO_DIFF,
+      'old.md': COMPARED.old,
+      'new.md': COMPARED.now,
+    },
+    args: (dir) => ['--diff', `${dir}/old.md`, `${dir}/new.md`],
+    async run(code, step) {
+      const old = await code.editor('', '.original .cm-content');
+      const now = await code.editor('', '.modified .cm-content');
+      const top = (e: Editor, find: string) =>
+        e.eval<number>(`return Math.round((${find}).getBoundingClientRect().top)`);
+      const aligned = (find: string) =>
+        until(`左右で同じ高さに出る: ${find}`, async () => {
+          const [a, b] = [await top(old, find), await top(now, find)];
+          return Math.abs(a - b) <= 2 && a > 0 && a < 700;
+        });
+      const scrollTo = (e: Editor, find: string) =>
+        e.eval(
+          `w.dispatchEvent(new w.WheelEvent("wheel")); const s = d.querySelector(".cm-scroller"); for (let i = 0; i < 40; i++) { const x = ${find}; if (x) { const off = x.getBoundingClientRect().top - s.getBoundingClientRect().top; if (Math.abs(off) < 2) break; s.scrollTop += off; } else s.scrollTop += 300; await new Promise((r) => setTimeout(r, 60)); }`,
+        );
+      step('最初の変更が、両側に見えている');
+      await aligned(`cell("api_12")`);
+      step('表のセルでも、変わった文字だけに濃い色が付く');
+      const words = (e: Editor, text: string) =>
+        e.until(
+          `${text} に色`,
+          `[...w.CSS.highlights.get("differs")].map(String).includes("${text}") && cell("api_12").matches(".differs") && !cell("api_13").matches(".differs")`,
+        );
+      await words(old, '説明12');
+      await words(now, '直した内容12');
+      step('表の列がずれない');
+      await now.until(
+        '上の行と左端が同じ',
+        `cell("api_12").getBoundingClientRect().left === cell("api_13").getBoundingClientRect().left`,
+      );
+      step('右を動かすと左も動き、増えた行の上も下もそろう');
+      await scrollTo(now, `cell("api_24")`);
+      await aligned(`cell("api_25")`);
+      await aligned(`cell("api_26")`);
+      await now.until('増えた行に色', `cell("追加した行").matches(".differs")`);
+      await old.until('足りない所が斜線になる', `!!cell("api_25").closest("tr.spaced")`);
+      step('左を動かすと右も動き、消えた段落の上も下もそろう');
+      await scrollTo(old, `line("後書き17の")`);
+      await aligned(`line("後書き18の")`);
+      await aligned(`line("後書き22の")`);
+      await old.until('消えた段落に色', `line("後書き20の").matches(".differs")`);
+      await now.until('足りない所が斜線になる', `has(".space").length === 1`);
+      step('変わった位置が、右端に並ぶ');
+      await now.until('印がある', `has("#rail i").length >= 4`);
+      step('右を直すと、差分も変わる');
+      await scrollTo(now, `line("後書き30の")`);
+      await now.eval(
+        `const l = line("後書き30の"); d.querySelector(".cm-content").focus(); w.getSelection().collapse(l.firstChild, 0)`,
+      );
+      await code.type('追記');
+      await now.until('直した行に色', `line("追記後書き30の").matches(".differs")`);
+      await old.until('左にも色', `line("後書き30の").matches(".differs")`);
+    },
+  },
+  gitの差分: {
+    files: {
+      '.vscode/settings.json': MINAMO_DIFF,
+      'doc.md': COMPARED.old,
+    },
+    args(dir) {
+      const git = (...args: string[]) => {
+        const { success, stderr } = Bun.spawnSync(
+          ['git', '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args],
+          { cwd: dir },
+        );
+        if (!success) throw new Error(stderr.toString());
+      };
+      git('init');
+      git('add', '.');
+      git('commit', '-m', 'first');
+      writeFileSync(`${dir}/doc.md`, COMPARED.now);
+      return [];
+    },
+    async run(code, step) {
+      step('変更の一覧から開くと、左が前の版、右が今の版になる');
+      await code.extensionsReady();
+      await code.key('g', CTRL | SHIFT);
+      await code.key('g');
+      const file = `[...document.querySelectorAll(".scm-view .monaco-list-row")].find((e) => e.textContent.includes("doc.md"))`;
+      const at = await until(
+        '変更の一覧に出る',
+        () =>
+          code.eval<{ x: number; y: number } | null>(
+            `(() => { const b = ${file}?.getBoundingClientRect(); return b ? { x: b.x + 60, y: b.y + b.height / 2 } : null })()`,
+          ),
+        30_000,
+      );
+      await code.click(at.x, at.y);
+      const old = await code.editor('', '.original .cm-content');
+      const now = await code.editor('', '.modified .cm-content');
+      await old.until(
+        '前の説明',
+        `!!d.querySelector(".original") && !!cell("説明12")?.matches(".differs")`,
+      );
+      await now.until(
+        '今の説明',
+        `!!d.querySelector(".modified") && !!cell("直した内容12")?.matches(".differs")`,
       );
     },
   },

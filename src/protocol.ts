@@ -1,7 +1,14 @@
 import type { Colors } from './colors';
 import type { WireEdit } from './webview/sync';
 
+export type Side = 'original' | 'modified';
+
+export type BetweenPanes =
+  | { type: 'scroll'; line: number; offset: number; left: number }
+  | { type: 'heights'; heights: Array<[line: number, y: number]> };
+
 export type FromHost =
+  | BetweenPanes
   | {
       type: 'open';
       text: string;
@@ -18,9 +25,11 @@ export type FromHost =
   | { type: 'jump'; id: string }
   | { type: 'missingLinks'; links: string[] }
   | { type: 'imagesChanged' }
+  | { type: 'compare'; side: Side; other: string }
   | { type: 'colors'; colors: Colors };
 
 export type ToHost =
+  | BetweenPanes
   | { type: 'ready'; theme: string }
   | { type: 'theme'; theme: string }
   | { type: 'files' }

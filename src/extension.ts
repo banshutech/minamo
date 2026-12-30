@@ -1,9 +1,11 @@
 import * as vscode from 'vscode';
 import { type Colors, pickColors, readRules } from './colors';
 import { listFiles, missingLinks, openLink } from './links';
+import { Pairs, type Pane } from './pairs';
 import type { FromHost, ToHost } from './protocol';
 import { saveImage } from './saveimage';
 import { minimalReplace } from './table';
+import { lf } from './text';
 import { offerReload } from './update';
 import { applyWire } from './webview/sync';
 
@@ -13,6 +15,7 @@ const SOURCE_SCROLL_MARGIN = 10;
 
 const topLines = new Map<string, number>();
 const editors = new Map<string, (m: FromHost) => void>();
+const pairs = new Pairs();
 let pendingJump: { key: string; id: string } | undefined;
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -24,6 +27,7 @@ export function activate(context: vscode.ExtensionContext): void {
     true,
   );
   context.subscriptions.push(
+    pairs,
     offerReload(context),
     images,
     images.onDidChange(() => {
@@ -85,8 +89,6 @@ async function themeColors(id: string): Promise<Colors> {
   return {};
 }
 
-const lf = (s: string) => s.replace(/\r\n/g, '\n');
-
 class Provider implements vscode.CustomTextEditorProvider {
   constructor(
     private readonly root: vscode.Uri,
@@ -110,6 +112,8 @@ class Provider implements vscode.CustomTextEditorProvider {
 
     const post = (m: FromHost) => void web.postMessage(m);
     const document = new SharedDocument(doc, post);
+    const pane: Pane = { doc, panel, post };
+    pairs.add(pane);
     let checking: ReturnType<typeof setTimeout> | undefined;
     const showMissing = async () =>
       post({ type: 'missingLinks', links: await missingLinks(doc.uri, lf(doc.getText())) });
@@ -139,6 +143,7 @@ class Provider implements vscode.CustomTextEditorProvider {
             outline: this.settings.get('outline', true),
             colors: await themeColors(m.theme),
           });
+          pairs.ready(pane);
           return checkLinks(0);
         }
         case 'theme':
@@ -150,6 +155,9 @@ class Provider implements vscode.CustomTextEditorProvider {
         case 'line':
           topLines.set(key, m.line);
           return;
+        case 'scroll':
+        case 'heights':
+          return pairs.relay(pane, m);
         case 'outline':
           return this.settings.update('outline', m.open);
         case 'files':
@@ -193,6 +201,7 @@ class Provider implements vscode.CustomTextEditorProvider {
       clearTimeout(checking);
       closed.cancel();
       closed.dispose();
+      pairs.remove(pane);
       if (editors.get(key) === post) editors.delete(key);
       for (const s of subscriptions) s.dispose();
     });

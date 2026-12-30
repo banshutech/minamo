@@ -287,7 +287,7 @@ export class VSCode {
     return this.editor(text);
   }
 
-  editor(text: string): Promise<Editor> {
+  editor(text: string, content = '.cm-content'): Promise<Editor> {
     return until(
       `エディタに「${text}」が出る`,
       async () => {
@@ -298,7 +298,7 @@ export class VSCode {
           const e = new Editor(this, target);
           const ok = await e
             .eval(
-              `return d.visibilityState === "visible" && !!d.querySelector(".cm-content")?.innerText.includes(${JSON.stringify(text)})`,
+              `return d.visibilityState === "visible" && !!d.querySelector(${JSON.stringify(content)})?.innerText.includes(${JSON.stringify(text)})`,
             )
             .catch(() => false);
           if (ok) {

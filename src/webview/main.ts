@@ -16,6 +16,8 @@ import { extensions } from '../markdown';
 import type { FromHost } from '../protocol';
 import { changes, clearMarks, outsideChange } from './changes';
 import { addLink, toggleMark } from './commands';
+import { align, fromPartner } from './align';
+import { compare, compareWith } from './compare';
 import { notice, notify } from './dialogs';
 import { drawingView } from './drawings';
 import { files, post, receiveFiles } from './host';
@@ -85,6 +87,8 @@ const editing: Extension = [
   tables,
   drawingView,
   changes,
+  compare,
+  align,
   live,
   linkCompletion((state) => state.field(structure).headings, files),
   outline(nav),
@@ -136,10 +140,13 @@ function open(m: FromHost & { type: 'open' }) {
 
 const toTop = (pos: number) => EditorView.scrollIntoView(pos, { y: 'start' });
 
+let stopSettling = () => {};
+
 function settleAt(v: EditorView, pos: number) {
   const end = performance.now() + 1500;
   let stopped = false;
   const stop = () => (stopped = true);
+  stopSettling = stop;
   for (const type of ['wheel', 'pointerdown', 'keydown']) {
     window.addEventListener(type, stop, { once: true, capture: true });
   }
@@ -193,6 +200,12 @@ window.addEventListener('message', ({ data: m }: MessageEvent<FromHost>) => {
       return markMissing(m.links);
     case 'colors':
       return setColors(m.colors);
+    case 'compare':
+      stopSettling();
+      return view?.dispatch({ effects: compareWith.of(m) });
+    case 'scroll':
+    case 'heights':
+      return view && fromPartner(view, m);
     case 'imagesChanged':
       return view?.dispatch({ effects: reloadImages.of(null) });
     default:
