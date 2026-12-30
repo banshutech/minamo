@@ -20,6 +20,7 @@ import { align, fromPartner } from './align';
 import { compare, compareWith, goToChange } from './compare';
 import { notice, notify } from './dialogs';
 import { drawingView } from './drawings';
+import { folding } from './folding';
 import { files, post, receiveFiles } from './host';
 import { addImage } from './images';
 import { linkCompletion } from './links';
@@ -91,6 +92,7 @@ const editing: Extension = [
   compare,
   align,
   live,
+  folding,
   linkCompletion((state) => state.field(structure).headings, files),
   outline(nav),
   tableBar(root),

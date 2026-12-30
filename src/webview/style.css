@@ -104,6 +104,12 @@ button[aria-pressed="true"] { background: var(--vscode-toolbar-hoverBackground);
 .last { border-radius: 0 0 6px 6px; }
 img { max-width: 100%; }
 
+.cm-line.h { position: relative; }
+.fold { position: absolute; left: -26px; top: 50%; display: flex; width: 18px; height: 18px; margin-top: -9px; border-radius: 4px; color: var(--vscode-icon-foreground, var(--vscode-foreground)); cursor: pointer; opacity: 0; font-size: 15px; line-height: 1; }
+.fold svg { width: 18px; height: 18px; }
+.cm-line:hover > .fold, .fold.folded { opacity: 1; }
+.fold:hover { background: var(--vscode-toolbar-hoverBackground); }
+.cm-editor .cm-line .cm-foldPlaceholder { margin-left: 8px; padding: 0 6px; border: 1px solid var(--vscode-panel-border); border-radius: 4px; color: var(--vscode-descriptionForeground); background: var(--vscode-textCodeBlock-background); font-size: 0.6em; font-weight: 400; vertical-align: middle; cursor: pointer; }
 .cm-line.changed, .cm-line.removed, .drawing.changed { position: relative; }
 .cm-line.changed::before, .drawing.changed::before { content: ""; position: absolute; left: -14px; top: 0; bottom: 0; width: 3px; background: var(--vscode-editorGutter-modifiedBackground); }
 .cm-line.removed::before { content: ""; position: absolute; left: -14px; top: -2px; width: 12px; height: 3px; background: var(--vscode-editorGutter-deletedBackground); }

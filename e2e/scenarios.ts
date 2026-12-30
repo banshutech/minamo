@@ -126,6 +126,25 @@ const COMPARED = (() => {
     .replace('後書き40の', '後書き40の直した');
   return { old, now };
 })();
+const FOLD = `# 題
+
+## 一の節
+
+本文一
+
+| 見出し |
+| --- |
+| 値 |
+
+\`\`\`sh
+echo
+\`\`\`
+
+## 二の節
+
+本文二
+`;
+
 const MINAMO_DIFF = JSON.stringify({
   'workbench.diffEditorAssociations': { '*.md': 'minamo.editor' },
 });
@@ -1056,6 +1075,38 @@ export const scenarios: Record<string, Scenario> = {
       );
     },
   },
+  見出しを畳む: {
+    files: { 'fold.md': FOLD },
+    async run(code, step) {
+      const e = await code.open('fold.md', '題');
+      const toggle = (title: string) => `line("${title}")?.querySelector(".fold")`;
+      step('見出しにマウスを乗せると、畳む印が出る');
+      await e.until('本文だけの行には出ない', `!line("本文一").querySelector(".fold")`);
+      const at = await e.locate(`line("一の節")`);
+      await code.mouse('mouseMoved', at.x, at.y);
+      await e.until(
+        '乗せた見出しに出る',
+        `w.getComputedStyle(${toggle('一の節')}).opacity === "1"`,
+      );
+      step('押すと、表やコードも含めて次の見出しまで隠れる');
+      await e.click(toggle('一の節'));
+      await e.until(
+        '隠れる',
+        `!line("本文一") && !cell("値") && !line("echo") && !!line("二の節") && !!d.querySelector(".cm-foldPlaceholder")`,
+      );
+      if (await code.eval(`!!document.querySelector(".tab.dirty")`)) {
+        throw new Error('畳んだだけで未保存になった');
+      }
+      step('もう一度押すと戻る');
+      await e.click(toggle('一の節'));
+      await e.until('戻る', `!!line("本文一") && !!cell("値") && !!line("echo")`);
+      step('畳んだ中へ見出し一覧で飛ぶと、開く');
+      await e.click(toggle('題'));
+      await e.until('全部隠れる', `!line("二の節")`);
+      await e.click(`heading("二の節")`);
+      await e.until('開いて見える', `!!line("本文二")`);
+    },
+  },
   Minamoの差分: {
     files: {
       '.vscode/settings.json': MINAMO_DIFF,
@@ -1104,6 +1155,8 @@ export const scenarios: Record<string, Scenario> = {
       await aligned(`line("後書き22の")`);
       await old.until('消えた段落に色', `line("後書き20の").matches(".differs")`);
       await now.until('足りない所が斜線になる', `has(".space").length === 1`);
+      step('差分では、見出しを畳む印を出さない');
+      await now.until('印がない', `!!line("比較") && !has(".fold").length`);
       step('変わった位置が、右端に並ぶ');
       await now.until('印がある', `has("#rail i").length >= 4`);
       step('右を直すと、差分も変わる');
