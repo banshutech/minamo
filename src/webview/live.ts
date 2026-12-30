@@ -9,9 +9,11 @@ import {
   type ViewUpdate,
   WidgetType,
 } from '@codemirror/view';
+import { codeOf } from '../blocks';
 import { texOf } from '../math';
 import { draw } from './draw';
 import { drawings } from './drawings';
+import { post } from './host';
 import { icons } from './icons';
 import { structure } from './tables';
 
@@ -85,6 +87,36 @@ class Formula extends WidgetType {
   }
   ignoreEvent() {
     return false;
+  }
+}
+
+class CopyButton extends WidgetType {
+  constructor(readonly text: string) {
+    super();
+  }
+  eq(o: CopyButton) {
+    return o.text === this.text;
+  }
+  toDOM() {
+    const el = document.createElement('button');
+    el.className = 'copy';
+    el.setAttribute('aria-label', 'コードをコピー');
+    el.dataset.tip = 'コピー';
+    el.innerHTML = icons.copy;
+    el.addEventListener('mousedown', (e) => e.preventDefault());
+    el.addEventListener('click', () => {
+      post({ type: 'copy', text: this.text });
+      el.innerHTML = icons.check;
+      el.classList.add('done');
+      setTimeout(() => {
+        el.innerHTML = icons.copy;
+        el.classList.remove('done');
+      }, 1500);
+    });
+    return el;
+  }
+  ignoreEvent() {
+    return true;
   }
 }
 
@@ -300,6 +332,18 @@ function build(view: EditorView): DecorationSet {
                 class: `block${edge}`,
                 attributes: inList ? { style: `margin-left: ${inList.width}em` } : {},
               }).range(l.from),
+            );
+          }
+          if (first.from >= from) {
+            const body = [];
+            for (let n = first.number + 1; n < (closed ? last.number : last.number + 1); n++) {
+              body.push(doc.line(n).text);
+            }
+            out.push(
+              Decoration.widget({
+                widget: new CopyButton(codeOf(first.text, body)),
+                side: 1,
+              }).range(first.to),
             );
           }
           if (!raw) {

@@ -3,8 +3,10 @@ import caseSensitive from '@vscode/codicons/src/icons/case-sensitive.svg' with {
 import checklist from '@vscode/codicons/src/icons/checklist.svg' with { type: 'text' };
 import chevronDown from '@vscode/codicons/src/icons/chevron-down.svg' with { type: 'text' };
 import chevronRight from '@vscode/codicons/src/icons/chevron-right.svg' with { type: 'text' };
+import check from '@vscode/codicons/src/icons/check.svg' with { type: 'text' };
 import close from '@vscode/codicons/src/icons/close.svg' with { type: 'text' };
 import code from '@vscode/codicons/src/icons/code.svg' with { type: 'text' };
+import copy from '@vscode/codicons/src/icons/copy.svg' with { type: 'text' };
 import down from '@vscode/codicons/src/icons/arrow-down.svg' with { type: 'text' };
 import fence from '@vscode/codicons/src/icons/json.svg' with { type: 'text' };
 import info from '@vscode/codicons/src/icons/info.svg' with { type: 'text' };
@@ -65,6 +67,8 @@ export const icons = {
   report,
   warning,
   caution,
+  copy,
+  check,
   addAbove: add(180),
   addRight: add(270),
   addBelow: add(0),

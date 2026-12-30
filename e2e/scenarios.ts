@@ -552,6 +552,16 @@ export const scenarios: Record<string, Scenario> = {
       }
       await e.click(`d.querySelector(".alert-title")`);
       await e.until('触ると記号が見える', `!!line("[!WARNING]")`);
+      step('コードブロックのボタンで、中身だけをコピーする');
+      await e.click(`d.querySelector(".copy")`);
+      await e.until('済みの印に変わる', `!!d.querySelector(".copy.done")`);
+      await e.click(`line("最後")`);
+      await code.key('End');
+      await code.key('Enter');
+      await code.key('v', CTRL);
+      await code.saved('記号のない中身が貼られる', 'look.md', (s) =>
+        s.endsWith('最後\n# 説明\nGet-ChildItem\n'),
+      );
     },
   },
   選んだ所の色: {

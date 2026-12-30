@@ -97,6 +97,9 @@ button[aria-pressed="true"] { background: var(--vscode-toolbar-hoverBackground);
 .cm-editor .block { position: relative; padding: 0 16px; color: var(--vscode-editor-foreground); font-family: var(--vscode-editor-font-family); font-size: 0.9em; line-height: 1.55; }
 .cm-editor .block::after { content: ""; position: absolute; inset: 0; z-index: -10; border-radius: inherit; background: var(--vscode-textCodeBlock-background); }
 .cm-editor .fence { color: var(--vscode-descriptionForeground); font-size: 0.8em; }
+.cm-editor .block .copy { position: absolute; right: 6px; top: 4px; z-index: 1; min-width: 22px; height: 22px; padding: 0; color: var(--vscode-descriptionForeground); font-size: 12px; }
+.block .copy:hover { color: var(--vscode-foreground); }
+.block .copy[data-tip]:hover::after { left: auto; right: 0; }
 .first { border-radius: 6px 6px 0 0; }
 .last { border-radius: 0 0 6px 6px; }
 img { max-width: 100%; }

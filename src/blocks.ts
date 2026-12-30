@@ -10,6 +10,11 @@ const IS: Record<Block, RegExp> = {
   quote: QUOTE,
 };
 
+export function codeOf(fence: string, body: string[]): string {
+  const width = Math.max(0, fence.search(/[`~]{3}/));
+  return body.map((l) => l.replace(new RegExp(`^[\\s>]{0,${width}}`), '')).join('\n');
+}
+
 const plain = (line: string) => line.replace(HEADING, '$1').replace(LIST, '$1');
 const blank = (line: string) => !line.trim();
 

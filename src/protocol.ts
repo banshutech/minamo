@@ -52,6 +52,7 @@ export type ToHost =
   | { type: 'index'; was: string; text: string }
   | { type: 'line'; line: number }
   | { type: 'link'; href: string }
+  | { type: 'copy'; text: string }
   | {
       type: 'image';
       siblingFolder?: string;

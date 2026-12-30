@@ -179,6 +179,8 @@ class Provider implements vscode.CustomTextEditorProvider {
               else pendingJump = { key: target.toString(), id };
             },
           );
+        case 'copy':
+          return vscode.env.clipboard.writeText(m.text);
         case 'image':
           void saveImage(doc, m, closed.token).then(
             (markdown) => markdown !== undefined && post({ type: 'image', markdown }),
