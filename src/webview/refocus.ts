@@ -27,6 +27,13 @@ function putCaret(element: HTMLElement, offset: number) {
   }
 }
 
+function restore(place: Place | undefined) {
+  if (!place?.element.isConnected) return;
+  if (!document.hasFocus() || document.activeElement !== document.body) return;
+  place.element.focus({ preventScroll: true });
+  if (place.offset !== undefined) putCaret(place.element, place.offset);
+}
+
 export function keepFocus(content: () => HTMLElement | undefined): void {
   document.addEventListener(
     'focusout',
@@ -42,8 +49,7 @@ export function keepFocus(content: () => HTMLElement | undefined): void {
   window.addEventListener('focus', () => {
     const place = resume;
     resume = undefined;
-    if (!place?.element.isConnected || document.activeElement !== document.body) return;
-    place.element.focus({ preventScroll: true });
-    if (place.offset !== undefined) putCaret(place.element, place.offset);
+    const afterFocusSettlesOrImeBreaks = () => restore(place);
+    setTimeout(afterFocusSettlesOrImeBreaks);
   });
 }
