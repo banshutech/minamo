@@ -1212,7 +1212,7 @@ export const scenarios: Record<string, Scenario> = {
     async run(code, step) {
       const staged = () => git(`${code.dir}/ws`, 'show', ':doc.md');
       const hunk = (name: string, find: string) =>
-        `(() => { const y = ${find}?.getBoundingClientRect().top; return has("#hunks button").find((b) => b.getAttribute("aria-label") === "${name}" && !b.disabled && Math.abs(b.getBoundingClientRect().top - y) < 24) })()`;
+        `(() => { const y = ${find}?.getBoundingClientRect().top; return has("#hunks button").find((b) => b.getAttribute("aria-label") === "${name}" && !b.disabled && Math.abs(b.closest("#hunks > div").getBoundingClientRect().top - y) < 24) })()`;
       const [stage, unstage, revert] = [
         'この変更をステージする',
         'この変更をステージから外す',
@@ -1221,6 +1221,10 @@ export const scenarios: Record<string, Scenario> = {
       step('＋で、その変更だけがステージされ、差分から消える');
       await openChange(code, 0);
       const now = await code.editor('', '.modified .cm-content');
+      await now.until(
+        '→が上、＋が下に並ぶ',
+        `(([a, b]) => a.getAttribute("aria-label") === "${revert}" && b.getBoundingClientRect().top >= a.getBoundingClientRect().bottom)(has("#hunks button"))`,
+      );
       await now.click(hunk(stage, `cell("直した内容12")`));
       const one = COMPARED.old.replace('説明12<', '直した内容12<');
       await until('1つだけステージされる', async () => staged() === one);

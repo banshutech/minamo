@@ -6,8 +6,7 @@ import { type Compared, compared } from './compare';
 import { type OwnHunk, takeHunks } from './diff';
 import { post } from './host';
 
-const BUTTON_WIDTH = 21;
-const BUTTON_HEIGHT = 22;
+const BUTTON_HEIGHT = 18;
 
 const LOOKS: Record<HunkAction, Look> = {
   stage: { icon: 'plus', name: 'この変更をステージする' },
@@ -27,11 +26,12 @@ interface Place {
   bottom: number;
 }
 
-function withoutOverlap(boxes: Box[]): Place[] {
+function withoutOverlap(boxes: Box[], height: number): Place[] {
   const out: Place[] = [];
+  const middle = (at: { top: number; bottom: number }) => (at.top + at.bottom) / 2;
   for (const { hunk, top, bottom } of boxes) {
     const last = out.at(-1);
-    if (last && top - last.top < BUTTON_HEIGHT) {
+    if (last && middle({ top, bottom }) - middle(last) < height) {
       last.hunks.push(hunk);
       last.bottom = Math.max(last.bottom, bottom);
     } else out.push({ hunks: [hunk], top, bottom });
@@ -61,7 +61,9 @@ export class HunkButtons {
   }
 
   draw(now: Compared, boxes: Box[]): void {
-    const places = now.actions.length ? withoutOverlap(boxes) : [];
+    const places = now.actions.length
+      ? withoutOverlap(boxes, now.actions.length * BUTTON_HEIGHT)
+      : [];
     const key = JSON.stringify(places);
     if (now === this.shown && key === this.drawn) return;
     this.shown = now;
@@ -70,7 +72,7 @@ export class HunkButtons {
       ...places.map(({ hunks, top, bottom }) => {
         const el = document.createElement('div');
         el.style.top = `${top}px`;
-        el.style.height = `${Math.max(bottom - top, BUTTON_HEIGHT)}px`;
+        el.style.height = `${bottom - top}px`;
         el.append(
           group(...now.actions.map((a) => button(LOOKS[a], () => this.run(a, now, hunks)))),
         );
@@ -102,9 +104,7 @@ export class HunkButtons {
 }
 
 export const gutterWidth = EditorView.editorAttributes.compute([compared], (state) => {
-  const count = state.field(compared)?.actions.length ?? 0;
-  const attributes: Record<string, string> = count
-    ? { class: 'with-buttons', style: `--gutter: ${count * BUTTON_WIDTH + 4}px` }
-    : {};
+  const shown = !!state.field(compared)?.actions.length;
+  const attributes: Record<string, string> = shown ? { class: 'with-buttons' } : {};
   return attributes;
 });

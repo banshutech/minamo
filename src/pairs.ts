@@ -160,8 +160,8 @@ function indexIn({ original, modified }: Pair) {
 function actionsFor(pair: Pair): HunkAction[] {
   const index = indexIn(pair);
   return [
-    ...(index ? [index.action] : []),
     ...(isEditable(pair.modified.doc.uri) ? (['revert'] as const) : []),
+    ...(index ? [index.action] : []),
   ];
 }
 
