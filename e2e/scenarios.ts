@@ -1221,7 +1221,8 @@ export const scenarios: Record<string, Scenario> = {
         `const l = line("終わり。"); d.querySelector(".cm-content").focus(); w.getSelection().setBaseAndExtent(l.firstChild, 0, l.firstChild, 3)`,
       );
       await sleep(200);
-      await send(`line("終わり。")`, 'Claude Codeに追加');
+      const picked = `(() => { const r = w.getSelection().getRangeAt(0); return { scrollIntoView() {}, getBoundingClientRect: () => r.getBoundingClientRect() } })()`;
+      await send(picked, 'Claude Codeに追加');
       await sent('終わり');
       await until('裏で開いたタブが閉じる', async () => (await tabs()) === before);
       await e.until('Minamoが見えている', `d.visibilityState === "visible"`);

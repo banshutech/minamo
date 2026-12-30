@@ -23,8 +23,9 @@ function cellsAt(view: EditorView, target: Element): { from: number; to: number 
 export function selectedAt(view: EditorView, target: EventTarget | null): Selected {
   const { doc, selection } = view.state;
   const { main } = selection;
-  const cells = main.empty && target instanceof Element ? cellsAt(view, target) : undefined;
-  const { from, to } = cells ?? main;
+  const cells = target instanceof Element ? cellsAt(view, target) : undefined;
+  const apart = cells && (main.to <= cells.from || main.from >= cells.to);
+  const { from, to } = cells && (main.empty || apart) ? cells : main;
   const point = (pos: number): Point => {
     const line = doc.lineAt(pos);
     return { line: line.number - 1, character: pos - line.from };
