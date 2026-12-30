@@ -132,4 +132,22 @@ export function paintWidgets(view: EditorView, { hunks, words }: Compared): void
   CSS.highlights.set(HIGHLIGHT, new Highlight(...ranges));
 }
 
+export function goToChange(view: EditorView, forward: boolean): boolean {
+  const now = view.state.field(compared);
+  if (!now?.hunks.length) return false;
+  const { doc, selection } = view.state;
+  const line = doc.lineAt(selection.main.head).number - 1;
+  const starts = now.hunks.map(({ from }) => Math.min(from, doc.lines - 1));
+  const to = forward
+    ? (starts.find((s) => s > line) ?? starts[0])
+    : (starts.findLast((s) => s < line) ?? starts.at(-1)!);
+  const pos = doc.line(to + 1).from;
+  view.dispatch({
+    selection: { anchor: pos },
+    effects: EditorView.scrollIntoView(pos, { y: 'center' }),
+  });
+  view.focus();
+  return true;
+}
+
 export const compare: Extension = compared;

@@ -17,7 +17,7 @@ import type { FromHost } from '../protocol';
 import { changes, clearMarks, outsideChange } from './changes';
 import { addLink, toggleMark } from './commands';
 import { align, fromPartner } from './align';
-import { compare, compareWith } from './compare';
+import { compare, compareWith, goToChange } from './compare';
 import { notice, notify } from './dialogs';
 import { drawingView } from './drawings';
 import { files, post, receiveFiles } from './host';
@@ -232,6 +232,8 @@ document.addEventListener('keydown', (e) => {
     if (done) e.preventDefault();
   } else if (e.key === 'F3' && view && !e.defaultPrevented) {
     findFromCell(view, e.shiftKey);
+    e.preventDefault();
+  } else if (e.key === 'F5' && e.altKey && !e.ctrlKey && view && goToChange(view, !e.shiftKey)) {
     e.preventDefault();
   }
   if (e.defaultPrevented) hideFromHostShortcuts(e);

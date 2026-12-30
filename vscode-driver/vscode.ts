@@ -19,6 +19,7 @@ const KEYS: Record<string, number> = {
   ArrowDown: 40,
   Backspace: 8,
   Delete: 46,
+  F5: 116,
 };
 
 export const sleep = (ms: number): Promise<unknown> => new Promise((r) => setTimeout(r, ms));

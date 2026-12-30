@@ -1114,6 +1114,14 @@ export const scenarios: Record<string, Scenario> = {
       await code.type('追記');
       await now.until('直した行に色', `line("追記後書き30の").matches(".differs")`);
       await old.until('左にも色', `line("後書き30の").matches(".differs")`);
+      step('Alt+F5で次の変更へ、Shift+Alt+F5で前の変更へ移る');
+      const caretIn = (text: string) =>
+        `w.getSelection().focusNode?.parentElement?.closest(".cm-line")?.textContent.includes("${text}") && Math.abs(line("${text}").getBoundingClientRect().top - w.innerHeight / 2) < 100`;
+      await code.key('F5', ALT);
+      await now.until('次の変更が真ん中に出る', caretIn('後書き40の直した'));
+      await aligned(`line("後書き40の")`);
+      await code.key('F5', ALT | SHIFT);
+      await now.until('前の変更に戻る', caretIn('追記後書き30の'));
     },
   },
   gitの差分: {
