@@ -1244,13 +1244,22 @@ export const scenarios: Record<string, Scenario> = {
         'この変更をステージから外す',
         'この変更を取り消す',
       ];
-      step('＋で、その変更だけがステージされ、差分から消える');
+      step('ボタンは、マウスを近づけた変更にだけ出る');
       await openChange(code, 0);
       const now = await code.editor('', '.modified .cm-content');
       await now.until(
         '→が上、＋が下に並ぶ',
         `(([a, b]) => a.getAttribute("aria-label") === "${revert}" && b.getBoundingClientRect().top >= a.getBoundingClientRect().bottom)(has("#hunks button"))`,
       );
+      const visible = `has("#hunks .group").filter((g) => w.getComputedStyle(g).visibility === "visible").length`;
+      await now.until('離れていると出ない', `${visible} === 0`);
+      const near = await now.locate(`cell("直した内容12")`);
+      await code.mouse('mouseMoved', near.x, near.y);
+      await now.until(
+        '近づけた変更にだけ出る',
+        `${visible} === 1 && w.getComputedStyle(${hunk(stage, `cell("直した内容12")`)}).visibility === "visible"`,
+      );
+      step('＋で、その変更だけがステージされ、差分から消える');
       await now.click(hunk(stage, `cell("直した内容12")`));
       const one = COMPARED.old.replace('説明12<', '直した内容12<');
       await until('1つだけステージされる', async () => staged() === one);

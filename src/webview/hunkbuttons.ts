@@ -50,13 +50,32 @@ export class HunkButtons {
   private readonly layer = document.createElement('div');
   private shown: Compared | undefined;
   private drawn = '';
+  private pointer: number | undefined;
+  private readonly stop = new AbortController();
 
   constructor(private readonly view: EditorView) {
     this.layer.id = 'hunks';
     view.scrollDOM.append(this.layer);
+    const on = { signal: this.stop.signal, passive: true };
+    view.scrollDOM.addEventListener('mousemove', (e) => this.showNear(e.clientY), on);
+    view.scrollDOM.addEventListener('mouseleave', () => this.showNear(undefined), on);
+    view.scrollDOM.addEventListener('scroll', () => this.showNear(this.pointer), on);
+  }
+
+  private showNear(y: number | undefined) {
+    this.pointer = y;
+    for (const row of this.layer.children) {
+      const near =
+        y !== undefined &&
+        [row, row.firstElementChild!]
+          .map((el) => el.getBoundingClientRect())
+          .some(({ top, bottom }) => y >= top && y <= bottom);
+      row.classList.toggle('near', near);
+    }
   }
 
   destroy(): void {
+    this.stop.abort();
     this.layer.remove();
   }
 
@@ -79,6 +98,7 @@ export class HunkButtons {
         return el;
       }),
     );
+    this.showNear(this.pointer);
   }
 
   private run(action: HunkAction, { other }: Compared, hunks: OwnHunk[]) {
