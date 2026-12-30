@@ -55,6 +55,9 @@ Get-ChildItem
 | --- |
 | 値 |
 
+> [!WARNING]
+> 気をつける
+
 最後
 `;
 
@@ -537,6 +540,18 @@ export const scenarios: Record<string, Scenario> = {
       }
       const height = await e.eval<number>(`return line("長い項目").getBoundingClientRect().height`);
       if (height < 40) throw new Error('折り返していないので、確かめられていない');
+      step('GitHubの注意書きは、色の付いた箱で見せる');
+      await e.until(
+        '記号の代わりに題が出る',
+        `line("気をつける")?.classList.contains("warning") && d.querySelector(".alert-title")?.textContent === "Warning" && !line("[!WARNING]")`,
+      );
+      if (
+        (await color(`line("気をつける")`)) === (await color(`d.querySelector(".alert-title")`))
+      ) {
+        throw new Error('題に色が付いていない');
+      }
+      await e.click(`d.querySelector(".alert-title")`);
+      await e.until('触ると記号が見える', `!!line("[!WARNING]")`);
     },
   },
   選んだ所の色: {

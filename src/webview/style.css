@@ -82,6 +82,15 @@ button[aria-pressed="true"] { background: var(--vscode-toolbar-hoverBackground);
 .dot::before { content: "•"; font-size: 15px; }
 .indent { display: inline-block; text-indent: 0; text-align: right; white-space: pre; }
 .cm-editor .quote { padding-left: 1em; border-left: 4px solid var(--vscode-textBlockQuote-border, var(--vscode-panel-border)); color: var(--md-quote, var(--vscode-descriptionForeground)); }
+/* GitHubの注意書き。色はGitHubと同じ組み合わせを、テーマの色で出す。 */
+.cm-editor .alert { border-left-color: var(--alert); color: inherit; }
+.alert.note { --alert: var(--vscode-charts-blue); }
+.alert.tip { --alert: var(--vscode-charts-green); }
+.alert.important { --alert: var(--vscode-charts-purple); }
+.alert.warning { --alert: var(--vscode-charts-yellow); }
+.alert.caution { --alert: var(--vscode-charts-red); }
+.alert-title { display: inline-flex; align-items: center; gap: 8px; color: var(--alert); font-weight: 600; }
+.alert-title svg { width: 16px; height: 16px; fill: currentColor; }
 .rule { background: linear-gradient(var(--vscode-panel-border), var(--vscode-panel-border)) center / 100% 3px no-repeat; }
 .code, td code, th code { padding: 0.15em 0.4em; border-radius: 5px; color: var(--md-code, var(--vscode-textPreformat-foreground)); background: var(--vscode-textPreformat-background); font-family: var(--vscode-editor-font-family); font-size: 0.88em; }
 .code .selected, .selected .code { background: var(--vscode-editor-selectionBackground); }

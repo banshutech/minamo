@@ -12,6 +12,7 @@ import {
 import { texOf } from '../math';
 import { draw } from './draw';
 import { drawings } from './drawings';
+import { icons } from './icons';
 import { structure } from './tables';
 
 class Checkbox extends WidgetType {
@@ -80,6 +81,39 @@ class Formula extends WidgetType {
     draw(el, this.source.startsWith('$$') ? 'math' : 'inline', texOf(this.source), () =>
       view.requestMeasure(),
     );
+    return el;
+  }
+  ignoreEvent() {
+    return false;
+  }
+}
+
+const ALERTS = {
+  note: ['Note', icons.info],
+  tip: ['Tip', icons.lightbulb],
+  important: ['Important', icons.report],
+  warning: ['Warning', icons.warning],
+  caution: ['Caution', icons.caution],
+} as const;
+type Alert = keyof typeof ALERTS;
+const alertOf = (line: string) =>
+  /^\s*>\s*\[!(note|tip|important|warning|caution)\]\s*$/i.exec(line)?.[1].toLowerCase() as
+    | Alert
+    | undefined;
+
+class AlertTitle extends WidgetType {
+  constructor(readonly kind: Alert) {
+    super();
+  }
+  eq(o: AlertTitle) {
+    return o.kind === this.kind;
+  }
+  toDOM() {
+    const el = document.createElement('span');
+    el.className = 'alert-title';
+    const [name, icon] = ALERTS[this.kind];
+    el.innerHTML = icon;
+    el.append(name);
     return el;
   }
   ignoreEvent() {
@@ -199,8 +233,18 @@ function build(view: EditorView): DecorationSet {
           }
           return false;
         } else if (name === 'Blockquote') {
+          const first = doc.lineAt(node.from);
+          const alert = alertOf(first.text);
           for (let p = node.from; p <= node.to; p = doc.lineAt(p).to + 1) {
-            out.push(lineClass('quote').range(doc.lineAt(p).from));
+            out.push(lineClass(alert ? `quote alert ${alert}` : 'quote').range(doc.lineAt(p).from));
+          }
+          if (alert && !touchesLine(first.from)) {
+            out.push(
+              Decoration.replace({ widget: new AlertTitle(alert) }).range(
+                first.from + first.text.indexOf('['),
+                first.from + first.text.indexOf(']') + 1,
+              ),
+            );
           }
         } else if (name === 'QuoteMark') {
           if (!touchesLine(node.from)) out.push(hide.range(node.from, node.to));

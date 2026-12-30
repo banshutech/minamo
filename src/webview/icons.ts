@@ -7,22 +7,27 @@ import close from '@vscode/codicons/src/icons/close.svg' with { type: 'text' };
 import code from '@vscode/codicons/src/icons/code.svg' with { type: 'text' };
 import down from '@vscode/codicons/src/icons/arrow-down.svg' with { type: 'text' };
 import fence from '@vscode/codicons/src/icons/json.svg' with { type: 'text' };
+import info from '@vscode/codicons/src/icons/info.svg' with { type: 'text' };
 import italic from '@vscode/codicons/src/icons/italic.svg' with { type: 'text' };
+import lightbulb from '@vscode/codicons/src/icons/lightbulb.svg' with { type: 'text' };
 import link from '@vscode/codicons/src/icons/link.svg' with { type: 'text' };
 import ordered from '@vscode/codicons/src/icons/list-ordered.svg' with { type: 'text' };
 import outline from '@vscode/codicons/src/icons/list-tree.svg' with { type: 'text' };
 import quote from '@vscode/codicons/src/icons/quote.svg' with { type: 'text' };
 import plus from '@vscode/codicons/src/icons/add.svg' with { type: 'text' };
 import regex from '@vscode/codicons/src/icons/regex.svg' with { type: 'text' };
+import report from '@vscode/codicons/src/icons/report.svg' with { type: 'text' };
 import replace from '@vscode/codicons/src/icons/replace.svg' with { type: 'text' };
 import replaceAll from '@vscode/codicons/src/icons/replace-all.svg' with { type: 'text' };
 import minus from '@vscode/codicons/src/icons/remove.svg' with { type: 'text' };
 import right from '@vscode/codicons/src/icons/arrow-right.svg' with { type: 'text' };
+import caution from '@vscode/codicons/src/icons/stop-circle.svg' with { type: 'text' };
 import strike from '@vscode/codicons/src/icons/strikethrough.svg' with { type: 'text' };
 import table from '@vscode/codicons/src/icons/table.svg' with { type: 'text' };
 import trash from '@vscode/codicons/src/icons/trash.svg' with { type: 'text' };
 import bullet from '@vscode/codicons/src/icons/list-unordered.svg' with { type: 'text' };
 import up from '@vscode/codicons/src/icons/arrow-up.svg' with { type: 'text' };
+import warning from '@vscode/codicons/src/icons/warning.svg' with { type: 'text' };
 import wholeWord from '@vscode/codicons/src/icons/whole-word.svg' with { type: 'text' };
 
 const add = (turn: number) =>
@@ -55,6 +60,11 @@ export const icons = {
   close,
   replace,
   replaceAll,
+  info,
+  lightbulb,
+  report,
+  warning,
+  caution,
   addAbove: add(180),
   addRight: add(270),
   addBelow: add(0),
