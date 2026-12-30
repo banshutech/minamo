@@ -1107,6 +1107,43 @@ export const scenarios: Record<string, Scenario> = {
       await e.until('開いて見える', `!!line("本文二")`);
     },
   },
+  見出し一覧で並べ替える: {
+    files: { 'fold.md': FOLD },
+    async run(code, step) {
+      const e = await code.open('fold.md', '題');
+      step('一覧の見出しをドラッグすると、節ごと移る');
+      const from = await e.locate(`heading("二の節")`);
+      const to = await e.locate(`heading("一の節")`);
+      await code.mouse('mouseMoved', from.x, from.y);
+      await code.mouse('mousePressed', from.x, from.y, 1);
+      for (let i = 1; i <= 5; i++) {
+        await code.mouse('mouseMoved', from.x, from.y + ((to.y - 8 - from.y) * i) / 5, 1);
+      }
+      await e.until('移す先に線が出る', `!!d.querySelector("nav .gap")`);
+      await code.mouse('mouseReleased', to.x, to.y - 8);
+      await code.saved(
+        '二の節が一の節の前に来る',
+        'fold.md',
+        (s) =>
+          s ===
+          FOLD.replace('\n\n## 二の節\n\n本文二\n', '\n').replace(
+            '## 一の節',
+            '## 二の節\n\n本文二\n\n## 一の節',
+          ),
+      );
+      await e.until('線が消える', `!d.querySelector("nav .gap")`);
+      step('Ctrl+Zで元に戻る');
+      await code.key('z', CTRL);
+      await code.saved('元の順', 'fold.md', (s) => s === FOLD);
+      step('押して離すだけなら、その見出しへ飛ぶ');
+      await e.click(`heading("二の節")`);
+      await e.until(
+        '二の節に移る',
+        `heading("二の節").hasAttribute("aria-current") || w.getSelection().focusNode?.parentElement?.closest(".cm-line")?.textContent.includes("二の節")`,
+      );
+      await code.saved('文書は変わらない', 'fold.md', (s) => s === FOLD);
+    },
+  },
   Minamoの差分: {
     files: {
       '.vscode/settings.json': MINAMO_DIFF,
