@@ -615,7 +615,15 @@ export const scenarios: Record<string, Scenario> = {
       step('インラインコードにも、選択の色が付く');
       await e.until(
         '色が付く',
-        `w.getComputedStyle(d.querySelector(".code .selected, .selected .code")).backgroundColor === w.getComputedStyle(d.querySelector(".cm-selectionBackground")).backgroundColor`,
+        `w.getComputedStyle(d.querySelector(".code .selected")).backgroundColor === w.getComputedStyle(d.querySelector(".cm-selectionBackground")).backgroundColor`,
+      );
+      step('インラインコードの一部を選んでも、コードの箱は切れない');
+      await e.eval(
+        `const t = d.createTreeWalker(d.querySelector(".code"), 4); let n; while ((n = t.nextNode()) && !n.data.includes("の中")); const i = n.data.indexOf("の中"); w.getSelection().setBaseAndExtent(n, i, n, i + 2)`,
+      );
+      await e.until(
+        '選んだ所だけがコードの中で色付きになる',
+        `d.querySelectorAll(".code").length === 1 && d.querySelector(".code .selected")?.textContent === "の中"`,
       );
     },
   },

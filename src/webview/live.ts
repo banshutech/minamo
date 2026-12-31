@@ -1,6 +1,6 @@
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode } from '@lezer/common';
-import { type Extension, type Range, StateEffect, StateField } from '@codemirror/state';
+import { type Extension, Prec, type Range, StateEffect, StateField } from '@codemirror/state';
 import {
   Decoration,
   type DecorationSet,
@@ -149,10 +149,11 @@ const lineClass = (name: string) => Decoration.line({ class: name });
 const mark = (name: string, attributes?: Record<string, string>) =>
   Decoration.mark({ class: name, attributes });
 
-function build(view: EditorView): DecorationSet {
+function build(view: EditorView): { decorations: DecorationSet; selected: DecorationSet } {
   const { state } = view;
   const { doc, selection } = state;
   const out: Array<Range<Decoration>> = [];
+  const selected: Array<Range<Decoration>> = [];
   const focused = view.hasFocus;
   const touches = (from: number, to: number) =>
     focused && selection.ranges.some((r) => r.from <= to && r.to >= from);
@@ -201,7 +202,7 @@ function build(view: EditorView): DecorationSet {
           for (const picked of selection.ranges) {
             const start = Math.max(picked.from, node.from);
             const end = Math.min(picked.to, node.to);
-            if (start < end) out.push(mark('selected').range(start, end));
+            if (start < end) selected.push(mark('selected').range(start, end));
           }
         } else if (name === 'Image') {
           const url = node.node.getChild('URL');
@@ -368,14 +369,15 @@ function build(view: EditorView): DecorationSet {
       );
     }
   }
-  return Decoration.set(out, true);
+  return { decorations: Decoration.set(out, true), selected: Decoration.set(selected, true) };
 }
 
 const decorate = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
+    selected: DecorationSet;
     constructor(view: EditorView) {
-      this.decorations = build(view);
+      ({ decorations: this.decorations, selected: this.selected } = build(view));
     }
     update(u: ViewUpdate) {
       if (
@@ -387,11 +389,15 @@ const decorate = ViewPlugin.fromClass(
         u.focusChanged ||
         syntaxTree(u.startState) !== syntaxTree(u.state)
       ) {
-        this.decorations = build(u.view);
+        ({ decorations: this.decorations, selected: this.selected } = build(u.view));
       }
     }
   },
   { decorations: (v) => v.decorations },
 );
 
-export const live: Extension = [imageVersion, decorate];
+const selectedInCode = Prec.high(
+  EditorView.decorations.of((view) => view.plugin(decorate)?.selected ?? Decoration.none),
+);
+
+export const live: Extension = [imageVersion, decorate, selectedInCode];
