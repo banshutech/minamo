@@ -17,13 +17,29 @@ export function resolve(from: vscode.Uri, href: string): Target | undefined {
   const [path, fragment = ''] = href.split('#').map(decode);
   const root = vscode.workspace.getWorkspaceFolder(from)?.uri;
   if (!path) return { uri: from, fragment };
-  return {
-    uri:
-      path.startsWith('/') && root
-        ? vscode.Uri.joinPath(root, path)
-        : vscode.Uri.joinPath(from, '..', path),
-    fragment,
-  };
+  const uri =
+    path.startsWith('/') && root
+      ? vscode.Uri.joinPath(root, path)
+      : vscode.Uri.joinPath(from, '..', path);
+  return { uri: from.scheme === 'git' ? inSameCommit(from, uri) : uri, fragment };
+}
+
+function inSameCommit(from: vscode.Uri, { path }: vscode.Uri): vscode.Uri {
+  const file = vscode.Uri.file(path).fsPath;
+  return from.with({ path, query: JSON.stringify({ ...JSON.parse(from.query), path: file }) });
+}
+
+export async function readPicture(from: vscode.Uri, href: string): Promise<string | undefined> {
+  const uri = from.scheme === 'git' && resolve(from, href)?.uri;
+  if (!uri) return undefined;
+  const bytes = await vscode.workspace.fs.readFile(uri).then(
+    (b) => b,
+    () => undefined,
+  );
+  if (!bytes?.length) return undefined;
+  const extension = posix.extname(uri.path).slice(1).toLowerCase();
+  const type = { svg: 'svg+xml', jpg: 'jpeg' }[extension] ?? extension;
+  return `data:image/${type};base64,${Buffer.from(bytes).toString('base64')}`;
 }
 
 export const isSameFile = (a: vscode.Uri, b: vscode.Uri): boolean => {

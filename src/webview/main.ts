@@ -26,6 +26,7 @@ import { addImage } from './images';
 import { linkCompletion } from './links';
 import { live, reloadImages } from './live';
 import { outline } from './outline';
+import { askForUnreadable, showPicture } from './pictures';
 import { Renames } from './renames';
 import { keepFocus } from './refocus';
 import { pasteHtml, pasteUrl } from './paste';
@@ -207,6 +208,8 @@ window.addEventListener('message', ({ data: m }: MessageEvent<FromHost>) => {
       return jump(m.id);
     case 'left':
       return view && renames?.settle(view.state);
+    case 'picture':
+      return showPicture(m.href, m.data);
     case 'missingLinks':
       return markMissing(m.links);
     case 'colors':
@@ -289,6 +292,7 @@ window.addEventListener(
   true,
 );
 
+askForUnreadable();
 keepFocus(() => view?.contentDOM);
 onThemeChange(() => post({ type: 'theme', theme: themeId() }));
 post({ type: 'ready', theme: themeId() });

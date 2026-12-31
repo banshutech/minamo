@@ -851,6 +851,41 @@ export const scenarios: Record<string, Scenario> = {
       if (await code.asks('直す')) throw new Error('リンクがないのに聞かれた');
     },
   },
+  前の版の図: {
+    files: {
+      'doc.md': '# 前\n\n![図](media/a.svg)\n',
+      'media/a.svg': svg(40),
+    },
+    args(dir) {
+      git(dir, 'init');
+      git(dir, 'add', '.');
+      git(dir, 'commit', '-m', 'first');
+      writeFileSync(
+        `${dir}/doc.md`,
+        '# 後\n\n![図](media/a.svg)\n\n| 表 |\n| --- |\n| ![図](media/a.svg) |\n',
+      );
+      writeFileSync(`${dir}/media/a.svg`, svg(60));
+      git(dir, 'add', '.');
+      writeFileSync(`${dir}/media/a.svg`, svg(90));
+      return [];
+    },
+    async run(code, step) {
+      step('差分の左右に、それぞれの版の図が出る');
+      await code.openChange('doc.md');
+      const widths = `has(".cm-content img:not(.cm-widgetBuffer)").map((i) => i.naturalWidth).join()`;
+      const now = await code.editor('後');
+      await now.until('ステージした図が、本文と表に出る', `${widths} === "60,60"`);
+      const before = await code.editor('前');
+      await before.until('前の図が出る', `${widths} === "40"`);
+      step('Ctrl+クリックで、その版の図を開く');
+      await now.click(`has(".cm-content img:not(.cm-widgetBuffer)")[0]`, CTRL);
+      await until('図のタブが開く', () =>
+        code.eval(
+          `[...document.querySelectorAll(".tab.active")].some((t) => t.textContent.includes("a.svg"))`,
+        ),
+      );
+    },
+  },
   図を横に開く: {
     files: {
       '図の文書.md':

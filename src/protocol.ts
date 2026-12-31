@@ -38,6 +38,7 @@ export type FromHost =
   | { type: 'jump'; id: string }
   | { type: 'missingLinks'; links: string[] }
   | { type: 'left' }
+  | { type: 'picture'; href: string; data: string }
   | { type: 'imagesChanged' }
   | { type: 'compare'; side: Side; other: string; actions: HunkAction[] }
   | { type: 'colors'; colors: Colors };
@@ -54,6 +55,7 @@ export type ToHost =
   | { type: 'index'; was: string; text: string }
   | { type: 'line'; line: number }
   | { type: 'renamed'; title: string; renames: Rename[] }
+  | { type: 'picture'; href: string }
   | { type: 'link'; href: string }
   | { type: 'copy'; text: string }
   | {

@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { chats, rememberSelected } from './chats';
 import { type Colors, pickColors, readRules } from './colors';
-import { listFiles, missingLinks, openLink } from './links';
+import { listFiles, missingLinks, openLink, readPicture } from './links';
 import { Pairs, type Pane } from './pairs';
 import { exportPdf } from './pdf';
 import { position } from './position';
@@ -174,6 +174,12 @@ class Provider implements vscode.CustomTextEditorProvider {
           return post({ type: 'files', files: await listFiles(doc.uri) });
         case 'renamed':
           void offerRelink(doc, m.title, m.renames).catch(report);
+          return;
+        case 'picture':
+          void readPicture(doc.uri, m.href).then(
+            (data) => data && post({ type: 'picture', href: m.href, data }),
+            report,
+          );
           return;
         case 'link':
           return openLink(
