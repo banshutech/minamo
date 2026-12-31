@@ -30,6 +30,12 @@ bun run demo     # 使い方の動画を demo/ に作る。ffmpeg を使う
 bun run package  # .vsix を作る
 ```
 
+機能を足すときは、次の順に進めます。
+
+1. 機能とテストを書き、`bun run check` を通して、機能ごとにコミットする。
+2. 使い方が変わるなら、このREADMEと、動画の台本 `video/tour.ts` に場面を足す。`bun run demo` で撮って確かめる。
+3. `main` にpushする。GitHub Actionsが動画を撮り直して、公開中のものと差し替える。
+
 `git config core.hooksPath .githooks` を一度実行しておくと、コミットのたびに、手元のVS Code Insidersに入れ直します。`v0.6.3` のようなタグをpushすると、Releasesに公開します。
 
 ## ライセンス
