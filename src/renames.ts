@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { Rename } from './anchor';
-import { IGNORED, isSameFile, resolve } from './links';
+import { IGNORED, isSameFile, readText, resolve } from './links';
 import { position } from './position';
 import { mergeRenames, relink } from './relink';
 import { lf } from './text';
@@ -15,19 +15,13 @@ const editsIn = (uri: vscode.Uri, text: string, target: vscode.Uri, renames: Ren
 
 async function countInOthers(target: vscode.Uri, renames: Rename[]) {
   const uris = await vscode.workspace.findFiles('**/*.{md,markdown}', IGNORED);
-  const opened = new Map(vscode.workspace.textDocuments.map((d) => [d.uri.toString(), d]));
   const counts = await Promise.all(
     uris
       .filter((uri) => !isSameFile(uri, target))
       .map(async (uri) => {
-        const text =
-          opened.get(uri.toString())?.getText() ??
-          (await vscode.workspace.fs.readFile(uri).then(
-            (b) => new TextDecoder().decode(b),
-            () => '',
-          ));
+        const text = await readText(uri).catch(() => '');
         const mayLink = /\.(md|markdown)#/i.test(text);
-        return { uri, count: mayLink ? editsIn(uri, lf(text), target, renames).length : 0 };
+        return { uri, count: mayLink ? editsIn(uri, text, target, renames).length : 0 };
       }),
   );
   return counts.filter(({ count }) => count > 0);

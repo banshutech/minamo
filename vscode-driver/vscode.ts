@@ -197,6 +197,9 @@ export class Editor {
 const keepFocused = (target: Target) =>
   target.send('Emulation.setFocusEmulationEnabled', { enabled: true });
 
+const toastButton = (label: string) =>
+  `[...document.querySelectorAll(".notifications-toasts .monaco-button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})`;
+
 export class VSCode {
   showPointer: (point: Point, pressed: boolean) => Promise<void> = async () => {};
 
@@ -437,6 +440,24 @@ export class VSCode {
       return settled && now;
     });
     await this.click(box.x, box.y);
+  }
+  asks(label: string): Promise<boolean> {
+    return this.eval(`!!${toastButton(label)}`);
+  }
+  async answer(label: string, pause = 0): Promise<void> {
+    let last = '';
+    const { x, y } = await until(`「${label}」を聞かれる`, async () => {
+      const now = await this.eval<Point | null>(
+        `(() => { const b = ${toastButton(label)}?.getBoundingClientRect(); return b?.width ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null })()`,
+      );
+      const settled = now && JSON.stringify(now) === last;
+      last = JSON.stringify(now);
+      if (!settled) await sleep(250);
+      return settled && now;
+    });
+    await sleep(pause);
+    await this.click(x, y);
+    await until('聞き終わる', async () => !(await this.asks(label)), 3000);
   }
   extensionsReady(): Promise<unknown> {
     const logs = new Bun.Glob('user/logs/**/exthost.log');

@@ -2,6 +2,7 @@ import { posix } from 'node:path';
 import * as vscode from 'vscode';
 import { findAnchor } from './anchor';
 import { linksIn, scan } from './document';
+import { lf } from './text';
 import { decode } from './url';
 
 export const IGNORED = '**/{node_modules,target,dist,.git}/**';
@@ -32,22 +33,22 @@ export const isSameFile = (a: vscode.Uri, b: vscode.Uri): boolean => {
 
 export const isMarkdown = (uri: vscode.Uri): boolean => /\.(md|markdown)$/i.test(uri.path);
 
-const lf = (s: string) => s.replace(/\r\n/g, '\n');
 const exists = (uri: vscode.Uri) =>
   vscode.workspace.fs.stat(uri).then(
     (s) => s,
     () => undefined,
   );
 
+export async function readText(uri: vscode.Uri): Promise<string> {
+  const opened = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
+  return lf(opened?.getText() ?? new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)));
+}
+
 export async function missingLinks(from: vscode.Uri, text: string): Promise<string[]> {
   const texts = new Map([[from.toString(), Promise.resolve(text)]]);
   const read = (uri: vscode.Uri) => {
     const key = uri.toString();
-    const known =
-      texts.get(key) ??
-      Promise.resolve(vscode.workspace.fs.readFile(uri)).then((b) =>
-        lf(new TextDecoder().decode(b)),
-      );
+    const known = texts.get(key) ?? readText(uri);
     texts.set(key, known);
     return known;
   };
