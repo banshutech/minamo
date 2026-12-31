@@ -2,9 +2,9 @@
 
 表もその場で直せる、VS CodeのMarkdownエディタです。カーソルを置いた所だけ、Markdownの記号が見えます。
 
-[![使い方の動画を見る](images/screenshot.png)](https://banshutech.github.io/minamo/)
+[使い方の動画を見る](https://banshutech.github.io/minamo/)
 
-画面を押すと、使い方の動画が開きます。
+[![使い方の動画を見る](images/screenshot.png)](https://banshutech.github.io/minamo/)
 
 - HTML表もMarkdownの表も、セルを直接編集できます。セルの結合や、行と列の移動もできます。
 - 数式とmermaidの図は、描いた形で表示します。draw.ioの図は横に開いて直せます。GitHubの注意書き（`> [!NOTE]` など）は、色の付いた箱で見せます。
