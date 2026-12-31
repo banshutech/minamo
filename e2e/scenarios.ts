@@ -1,5 +1,15 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { ALT, CTRL, type Editor, git, SHIFT, sleep, until, VSCode } from '../vscode-driver/vscode';
+import {
+  ALT,
+  CTRL,
+  type Editor,
+  git,
+  type Point,
+  SHIFT,
+  sleep,
+  until,
+  VSCode,
+} from '../vscode-driver/vscode';
 
 const SAMPLE = `# サンプル
 
@@ -794,6 +804,71 @@ export const scenarios: Record<string, Scenario> = {
           `[...document.querySelectorAll(".tab.active")].some((t) => t.textContent.includes("fig.svg"))`,
         ),
       );
+    },
+  },
+  見出しの名前とリンク: {
+    files: {
+      'guide.md':
+        '# 手引き\n\n[上](#設定) と [下](#例-1)\n\n## 設定\n\n本文。\n\n## 例\n\n一\n\n## 例\n\n二\n',
+      'docs/a.md': '# 甲\r\n\r\n[設定へ](../guide.md#設定)\r\n[例へ](../guide.md#例)\r\n',
+      'next.md': '# 丙\n',
+      'docs/b.md': '# 乙\n\n[別の設定](a.md#設定)\n',
+    },
+    async run(code, step) {
+      const button = (label: string) =>
+        `[...document.querySelectorAll(".notifications-toasts .monaco-button")].find((b) => b.textContent.trim() === "${label}")`;
+      const answer = async (label: string) => {
+        let last = '';
+        const { x, y } = await until(`「${label}」を聞かれる`, async () => {
+          const now = await code.eval<Point | null>(
+            `(() => { const b = ${button(label)}?.getBoundingClientRect(); return b?.width ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null })()`,
+          );
+          const settled = now && JSON.stringify(now) === last;
+          last = JSON.stringify(now);
+          if (!settled) await sleep(250);
+          return settled && now;
+        });
+        await code.click(x, y);
+        await until('聞き終わる', () => code.eval(`!${button(label)}`), 3000);
+      };
+      const e = await code.open('guide.md', '手引き');
+      step('見出しを書いている間は聞かず、離れると聞く');
+      await e.click(`line("設定")`);
+      await code.key('End');
+      await code.type('方法');
+      await sleep(1000);
+      if (await code.eval(`!!${button('すべて直す')}`)) throw new Error('書いている間に聞かれた');
+      await e.click(`line("本文。")`);
+      await answer('すべて直す');
+      step('ほかのファイルも直り、改行の種類は変わらない');
+      await until(
+        'ほかのファイルが保存される',
+        async () =>
+          (await code.read('docs/a.md')) ===
+          '# 甲\r\n\r\n[設定へ](../guide.md#設定方法)\r\n[例へ](../guide.md#例)\r\n',
+      );
+      await code.saved('このファイルも直る', 'guide.md', (s) => s.includes('[上](#設定方法)'));
+      if (!(await code.read('docs/b.md')).includes('(a.md#設定)')) {
+        throw new Error('別の文書へのリンクが変わった');
+      }
+      step('別の文書に移ったときも聞き、同じ名前の番号のずれも直す');
+      await e.click(`line("例")`);
+      await code.key('End');
+      await code.type('文');
+      await code.open('next.md', '丙');
+      await answer('すべて直す');
+      await until('例へのリンクが直る', async () =>
+        (await code.read('docs/a.md')).includes('guide.md#例文)'),
+      );
+      await code.open('guide.md', '手引き');
+      await code.saved('番号のずれも直る', 'guide.md', (s) => s.includes('[下](#例)'));
+      step('リンクのない見出しでは聞かない');
+      await e.click(`line("手引き")`);
+      await code.key('End');
+      await code.type('書');
+      await e.click(`line("本文。")`);
+      await sleep(1500);
+      if (await code.eval(`!!${button('直す')}`)) throw new Error('リンクがないのに聞かれた');
     },
   },
   図を横に開く: {

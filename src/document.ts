@@ -119,24 +119,38 @@ function scanHtml(text: string, from: number, to: number, out: HtmlTable[]): num
   return done;
 }
 
-export function linksIn(text: string): Set<string> {
-  const out = new Set<string>();
+interface LinkPlace {
+  href: string;
+  from: number;
+  to: number;
+}
+
+export function linkPlaces(text: string): LinkPlace[] {
+  const out: LinkPlace[] = [];
   parse(text).iterate({
     enter(node) {
-      if (node.name === 'Link' || node.name === 'Image') {
-        const url = urlOf(text, node.node);
-        if (url) out.add(url);
+      if (/^(Link|Image|LinkReference)$/.test(node.name)) {
+        const href = urlOf(text, node.node);
+        const url = node.node.getChild('URL');
+        if (!href || !url) return;
+        const from = url.from + (text[url.from] === '<' ? 1 : 0);
+        out.push({ href, from, to: from + href.length });
       } else if (node.name === 'HTMLBlock' || node.name === 'HTMLTag') {
         for (const m of text
           .slice(node.from, node.to)
           .matchAll(/<(?:a|img)\b[^>]*?\s(?:href|src)=(?:"([^"]+)"|'([^']+)')/gi)) {
-          out.add(unescapeHtml(m[1] ?? m[2]));
+          const value = m[1] ?? m[2];
+          const to = node.from + m.index + m[0].length - 1;
+          out.push({ href: unescapeHtml(value), from: to - value.length, to });
         }
       }
     },
   });
   return out;
 }
+
+export const linksIn = (text: string): Set<string> =>
+  new Set(linkPlaces(text).map(({ href }) => href));
 
 const unescapeHtml = (s: string) =>
   s

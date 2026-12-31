@@ -26,6 +26,7 @@ import { addImage } from './images';
 import { linkCompletion } from './links';
 import { live, reloadImages } from './live';
 import { outline } from './outline';
+import { Renames } from './renames';
 import { keepFocus } from './refocus';
 import { pasteHtml, pasteUrl } from './paste';
 import { findFromCell, finding, openFind } from './search';
@@ -46,6 +47,7 @@ main.append(nav, root);
 
 let view: EditorView | undefined;
 let sync: Sync | undefined;
+let renames: Renames | undefined;
 
 const { bar, refresh, showOutline } = toolbar(
   () => view,
@@ -120,6 +122,7 @@ const editing: Extension = [
     if (u.docChanged && !u.transactions.some((t) => t.annotation(outsideChange))) {
       sync?.local(u.changes);
     }
+    renames?.update(u);
     if (u.docChanged || u.selectionSet) refresh();
   }),
 ];
@@ -129,6 +132,9 @@ function open(m: FromHost & { type: 'open' }) {
   setColors(m.colors);
   const state = EditorState.create({ doc: m.text, extensions: editing });
   sync = new Sync(state.doc, m.generation, (e) => post({ type: 'edit', ...e }));
+  renames = new Renames((title, found) =>
+    sync?.whenSettled(() => post({ type: 'renamed', title, renames: found })),
+  );
   view?.destroy();
   view = new EditorView({ parent: root, state });
   view.scrollDOM.addEventListener('scroll', reportLine, { passive: true });
@@ -199,6 +205,8 @@ window.addEventListener('message', ({ data: m }: MessageEvent<FromHost>) => {
       return receiveFiles(m.files);
     case 'jump':
       return jump(m.id);
+    case 'left':
+      return view && renames?.settle(view.state);
     case 'missingLinks':
       return markMissing(m.links);
     case 'colors':

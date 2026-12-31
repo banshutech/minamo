@@ -4,7 +4,9 @@ import { type Colors, pickColors, readRules } from './colors';
 import { listFiles, missingLinks, openLink } from './links';
 import { Pairs, type Pane } from './pairs';
 import { exportPdf } from './pdf';
+import { position } from './position';
 import type { FromHost, ToHost } from './protocol';
+import { offerRelink } from './renames';
 import { saveImage } from './saveimage';
 import { minimalReplace } from './table';
 import { lf } from './text';
@@ -170,6 +172,9 @@ class Provider implements vscode.CustomTextEditorProvider {
           return this.settings.update('outline', m.open);
         case 'files':
           return post({ type: 'files', files: await listFiles(doc.uri) });
+        case 'renamed':
+          void offerRelink(doc, m.title, m.renames).catch(report);
+          return;
         case 'link':
           return openLink(
             doc.uri,
@@ -205,7 +210,10 @@ class Provider implements vscode.CustomTextEditorProvider {
         document.changed();
         checkLinks(800);
       }),
-      panel.onDidChangeViewState(() => panel.active && checkLinks(0)),
+      panel.onDidChangeViewState(() => {
+        if (panel.active) checkLinks(0);
+        else post({ type: 'left' });
+      }),
     ];
     panel.onDidDispose(() => {
       clearTimeout(checking);
@@ -277,14 +285,6 @@ class SharedDocument {
     this.post({ type: 'ack', generation: this.generation });
     this.changed();
   }
-}
-
-function position(text: string, offset: number): vscode.Position {
-  const before = text.slice(0, offset);
-  return new vscode.Position(
-    before.split('\n').length - 1,
-    offset - (before.lastIndexOf('\n') + 1),
-  );
 }
 
 function page(web: vscode.Webview, dist: vscode.Uri, file: vscode.Uri): string {

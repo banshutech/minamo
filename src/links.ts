@@ -2,13 +2,16 @@ import { posix } from 'node:path';
 import * as vscode from 'vscode';
 import { findAnchor } from './anchor';
 import { linksIn, scan } from './document';
+import { decode } from './url';
+
+export const IGNORED = '**/{node_modules,target,dist,.git}/**';
 
 interface Target {
   uri: vscode.Uri;
   fragment: string;
 }
 
-function resolve(from: vscode.Uri, href: string): Target | undefined {
+export function resolve(from: vscode.Uri, href: string): Target | undefined {
   if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) return undefined;
   const [path, fragment = ''] = href.split('#').map(decode);
   const root = vscode.workspace.getWorkspaceFolder(from)?.uri;
@@ -22,13 +25,10 @@ function resolve(from: vscode.Uri, href: string): Target | undefined {
   };
 }
 
-function decode(s: string) {
-  try {
-    return decodeURIComponent(s);
-  } catch {
-    return s;
-  }
-}
+export const isSameFile = (a: vscode.Uri, b: vscode.Uri): boolean => {
+  const [x, y] = [a.toString(), b.toString()];
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+};
 
 export const isMarkdown = (uri: vscode.Uri): boolean => /\.(md|markdown)$/i.test(uri.path);
 
@@ -110,7 +110,7 @@ export async function listFiles(from: vscode.Uri): Promise<string[]> {
   if (!root) return [];
   const found = await vscode.workspace.findFiles(
     new vscode.RelativePattern(root, '**/*'),
-    '**/{node_modules,target,dist,.git}/**',
+    IGNORED,
     5000,
   );
   const lowerDrive = (u: vscode.Uri) => u.path.replace(/^\/[A-Z]:/, (d) => d.toLowerCase());
