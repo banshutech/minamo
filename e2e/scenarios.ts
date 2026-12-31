@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { ALT, CTRL, type Editor, git, SHIFT, sleep, until, VSCode } from '../vscode-driver/vscode';
 
 const SAMPLE = `# サンプル
@@ -849,6 +849,56 @@ export const scenarios: Record<string, Scenario> = {
       await e.click(`line("本文。")`);
       await sleep(1500);
       if (await code.asks('直す')) throw new Error('リンクがないのに聞かれた');
+    },
+  },
+  図の更新: {
+    files: {
+      'doc.md':
+        '# 題\n\n![図](a.svg)\n\n| 表 |\n| --- |\n| ![図](a.svg) |\n\n<table>\n<tr><td><img src="a.svg" alt="図">この図の説明を書いた文章</td></tr>\n</table>\n\n![後から](new.svg)\n',
+      'a.svg': svg(40),
+    },
+    async run(code, step) {
+      const e = await code.open('doc.md', '題');
+      const shows = (...widths: number[]) =>
+        e.until(
+          `幅が ${widths.join()} になる`,
+          `has(".cm-content img:not(.cm-widgetBuffer)").map((i) => i.naturalWidth).join() === "${widths.join()}"`,
+        );
+      const file = `${code.dir}/ws/a.svg`;
+      await shows(40, 40, 40, 0);
+      step('上書きすると、本文も表も変わる');
+      await until('見張りが始まり、図が変わる', async () => {
+        writeFileSync(file, svg(50));
+        await sleep(500);
+        return e.eval(`return has(".cm-content img").some((i) => i.naturalWidth === 50)`);
+      });
+      await shows(50, 50, 50, 0);
+      step('別名で書いて置き換えても、消して作り直しても変わる');
+      writeFileSync(`${file}.tmp`, svg(60));
+      renameSync(`${file}.tmp`, file);
+      await shows(60, 60, 60, 0);
+      rmSync(file);
+      await sleep(1000);
+      writeFileSync(file, svg(70));
+      await shows(70, 70, 70, 0);
+      step('後から作った図も出る');
+      await code.write('new.svg', svg(90));
+      await shows(70, 70, 70, 90);
+      step('読み直したあとで表を直しても、図の書き方は変わらない');
+      await e.click(`cell("この図の説明を書いた文章")`);
+      await code.key('End');
+      await code.type('です');
+      await code.saved('図の行き先はそのまま', 'doc.md', (s) =>
+        s.includes('<td><img src="a.svg" alt="図">この図の説明を書いた文章です</td>'),
+      );
+      await shows(70, 70, 70, 90);
+      step('表の図は、Ctrl+クリックで開ける');
+      await e.click(`has("td img")[0]`, CTRL);
+      await until('図のタブが開く', () =>
+        code.eval(
+          `[...document.querySelectorAll(".tab.active")].some((t) => t.textContent.includes("a.svg"))`,
+        ),
+      );
     },
   },
   前の版の図: {

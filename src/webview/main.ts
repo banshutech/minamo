@@ -26,7 +26,7 @@ import { addImage } from './images';
 import { linkCompletion } from './links';
 import { live, reloadImages } from './live';
 import { outline } from './outline';
-import { askForUnreadable, showPicture } from './pictures';
+import { askForUnreadable, reloadCells, showPicture, writtenSrc } from './pictures';
 import { Renames } from './renames';
 import { keepFocus } from './refocus';
 import { pasteHtml, pasteUrl } from './paste';
@@ -221,6 +221,7 @@ window.addEventListener('message', ({ data: m }: MessageEvent<FromHost>) => {
     case 'heights':
       return view && fromPartner(view, m);
     case 'imagesChanged':
+      reloadCells();
       return view?.dispatch({ effects: reloadImages.of(null) });
     default:
       return m satisfies never;
@@ -284,7 +285,10 @@ window.addEventListener(
     if (!link) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    const href = link.dataset.href ?? link.getAttribute('href') ?? link.getAttribute('src');
+    const href =
+      link instanceof HTMLImageElement
+        ? writtenSrc(link)
+        : (link.dataset.href ?? link.getAttribute('href'));
     if (!(e.ctrlKey || e.metaKey) || !href) return;
     if (href.startsWith('#')) jump(decodeURIComponent(href.slice(1)));
     else post({ type: 'link', href });

@@ -17,6 +17,7 @@ import { drawings } from './drawings';
 import { post } from './host';
 import { icons } from './icons';
 import { structure } from './tables';
+import { versioned } from './pictures';
 
 class Checkbox extends WidgetType {
   constructor(readonly on: boolean) {
@@ -62,8 +63,7 @@ class Picture extends WidgetType {
     img.title = `${this.alt || this.src}（Ctrl+クリックで開く）`;
     img.dataset.href = this.src;
     img.addEventListener('load', () => view.requestMeasure());
-    img.src =
-      this.version && !/^(https?|data):/i.test(this.src) ? `${this.src}?${this.version}` : this.src;
+    img.src = versioned(this.src, this.version);
     return img;
   }
   ignoreEvent() {

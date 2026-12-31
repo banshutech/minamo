@@ -25,19 +25,25 @@ export function activate(context: vscode.ExtensionContext): void {
   const reopen = (id: string) => vscode.commands.executeCommand('reopenActiveEditorWith', id);
   const images = vscode.workspace.createFileSystemWatcher(
     '**/*.{png,jpg,jpeg,gif,svg,webp,avif}',
-    true,
+    false,
     false,
     true,
   );
+  let reloading: ReturnType<typeof setTimeout> | undefined;
+  const reloadImages = () => {
+    clearTimeout(reloading);
+    reloading = setTimeout(() => {
+      for (const post of editors.values()) post({ type: 'imagesChanged' });
+    }, 100);
+  };
   context.subscriptions.push(
     pairs,
     chats(),
     exportPdf(context.extensionUri),
     offerReload(context),
     images,
-    images.onDidChange(() => {
-      for (const post of editors.values()) post({ type: 'imagesChanged' });
-    }),
+    images.onDidChange(reloadImages),
+    images.onDidCreate(reloadImages),
     vscode.window.registerCustomEditorProvider(
       EDITOR,
       new Provider(context.extensionUri, context.globalState),

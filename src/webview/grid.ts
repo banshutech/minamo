@@ -3,6 +3,7 @@ import { canMove, type Move, type Op, type Rect } from '../table';
 import { ask, type Choice, notify } from './dialogs';
 import { drawFormulas, undrawn } from './draw';
 import type { Format, Tag } from './formats';
+import { asWritten, freshen } from './pictures';
 
 export interface CellSpec {
   tag: 'td' | 'th';
@@ -115,6 +116,7 @@ export class Grid {
   private show(el: CellEl, editing: boolean) {
     const { source } = this.specs.get(el)!;
     el.innerHTML = editing ? this.format.edit(source) : this.format.view(source);
+    freshen(el);
     if (!editing) drawFormulas(el);
   }
 
@@ -516,7 +518,7 @@ export class Grid {
     const plain = (el: HTMLElement) => el.innerText.trim().replace(/[\t\n]+/g, ' ');
     const html = rows.map(
       (row) =>
-        `<tr>${row.map((el) => `<${el.localName}>${el.innerHTML}</${el.localName}>`).join('')}</tr>`,
+        `<tr>${row.map((el) => `<${el.localName}>${asWritten(el).innerHTML}</${el.localName}>`).join('')}</tr>`,
     );
     e.clipboardData!.setData('text/plain', rows.map((row) => row.map(plain).join('\t')).join('\n'));
     e.clipboardData!.setData('text/html', `<table>${html.join('')}</table>`);

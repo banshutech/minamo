@@ -3,6 +3,7 @@ import { escapeHtml, renderCell } from '../markdown';
 import { applyPipeOp, encodeCell, needsHtml } from '../pipe';
 import { applyOp, type Op } from '../table';
 import { formula } from './draw';
+import { asWritten } from './pictures';
 
 export type Tag = 'strong' | 'em' | 'del' | 'code' | 'a';
 
@@ -28,8 +29,8 @@ export const formats: Record<'html' | 'pipe', Format> = {
     view: same,
     edit: same,
     read: (cell) =>
-      cell.innerHTML
-        .replace(/^(\s|<br>)+$/, '')
+      asWritten(cell)
+        .innerHTML.replace(/^(\s|<br>)+$/, '')
         .replace(/<br>$/, '')
         .trim(),
     encode: escapeHtml,
