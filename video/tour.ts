@@ -521,14 +521,15 @@ export const scenes: Record<string, Scene> = {
       await until('保存先を聞く', () => code.eval(SAVE_PDF));
       await sleep(900);
       await code.key('Enter');
-      await until(
-        'できたと知らせる',
+      const told = await until(
+        '結果を知らせる',
         () =>
-          code.eval(
-            `[...document.querySelectorAll(".notification-list-item")].some((n) => n.textContent.includes("を保存しました"))`,
+          code.eval<string | undefined>(
+            `[...document.querySelectorAll(".notification-list-item")].map((n) => n.textContent).find((t) => /を保存しました|PDFを作れません/.test(t))`,
           ),
-        60_000,
+        100_000,
       );
+      if (!told.includes('を保存しました')) throw new Error(told);
       await sleep(2000);
     },
   },

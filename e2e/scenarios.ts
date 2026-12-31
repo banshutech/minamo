@@ -1159,25 +1159,19 @@ export const scenarios: Record<string, Scenario> = {
         code.eval<string | null>(SAVE_AS).then((v) => !!v?.endsWith('print.pdf')),
       );
       await code.key('Enter');
-      await until(
-        'PDFができる',
-        async () =>
-          (
-            await Bun.file(`${code.dir}/ws/print.pdf`)
-              .bytes()
-              .catch(() => new Uint8Array())
-          ).length > 1000,
-        60_000,
+      const told = await until(
+        '結果を知らせる',
+        () =>
+          code.eval<string | undefined>(
+            `[...document.querySelectorAll(".notification-list-item")].map((n) => n.textContent).find((t) => /を保存しました|PDFを作れません/.test(t))`,
+          ),
+        100_000,
       );
+      if (!told.includes('print.pdf を保存しました')) throw new Error(told);
       const head = new TextDecoder().decode(
         (await Bun.file(`${code.dir}/ws/print.pdf`).bytes()).slice(0, 5),
       );
       if (head !== '%PDF-') throw new Error(`PDFではない: ${head}`);
-      await until('できたと知らせる', () =>
-        code.eval(
-          `[...document.querySelectorAll(".notification-list-item")].some((n) => n.textContent.includes("print.pdf を保存しました"))`,
-        ),
-      );
     },
   },
   Minamoの差分: {

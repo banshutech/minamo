@@ -9,6 +9,7 @@ import { escapeHtml } from './markdown';
 
 const RENDER_BUDGET_MS = 20_000;
 const BROWSER_TIMEOUT_MS = 90_000;
+const REASON_LENGTH = 400;
 
 const BROWSERS: Partial<Record<NodeJS.Platform, string[]>> = {
   win32: ['Microsoft/Edge/Application/msedge.exe', 'Google/Chrome/Application/chrome.exe'].flatMap(
@@ -64,28 +65,32 @@ ${body}
 `;
 }
 
-function run(command: string, args: string[]): Promise<void> {
+function run(command: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: 'ignore' });
+    const child = spawn(command, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    let said = '';
+    child.stderr.on('data', (chunk: Buffer) => {
+      said = (said + chunk.toString()).slice(-REASON_LENGTH);
+    });
     const timer = setTimeout(() => child.kill(), BROWSER_TIMEOUT_MS);
     child.on('error', reject);
-    child.on('exit', () => {
+    child.on('exit', (code, signal) => {
       clearTimeout(timer);
-      resolve();
+      resolve(`${said.trim()}（終了: ${signal ?? code}）`);
     });
   });
 }
 
 async function print(doc: vscode.TextDocument, out: vscode.Uri, extension: vscode.Uri) {
   const command = browser();
-  if (!command) throw new Error('PDFにするには、Microsoft EdgeかGoogle Chromeが要ります。');
+  if (!command) throw new Error('Microsoft EdgeかGoogle Chromeが要ります。');
   const body = await vscode.commands.executeCommand<string>('markdown.api.render', doc);
   const work = await mkdtemp(join(tmpdir(), 'minamo-pdf-'));
   try {
     const html = join(work, 'page.html');
     await writeFile(html, page(doc, body, extension));
     await rm(out.fsPath, { force: true });
-    await run(command, [
+    const said = await run(command, [
       '--headless',
       '--disable-gpu',
       '--no-first-run',
@@ -97,7 +102,7 @@ async function print(doc: vscode.TextDocument, out: vscode.Uri, extension: vscod
       pathToFileURL(html).href,
     ]);
     const made = await stat(out.fsPath).catch(() => undefined);
-    if (!made?.size) throw new Error('PDFを作れませんでした。');
+    if (!made?.size) throw new Error(`${basename(command)}: ${said}`);
   } finally {
     await rm(work, { recursive: true, force: true, maxRetries: 5 });
   }
@@ -119,7 +124,8 @@ export function exportPdf(extension: vscode.Uri): vscode.Disposable {
         () => print(doc, out, extension),
       );
     } catch (e) {
-      void vscode.window.showErrorMessage(e instanceof Error ? e.message : String(e));
+      const why = e instanceof Error ? e.message : String(e);
+      void vscode.window.showErrorMessage(`PDFを作れませんでした。${why}`);
       return;
     }
     const open = await vscode.window.showInformationMessage(
