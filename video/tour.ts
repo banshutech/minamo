@@ -1,5 +1,6 @@
 import type { Recorder } from './recorder';
-import { CTRL, SHIFT, sleep, until, type VSCode } from '../vscode-driver/vscode';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { ALT, CTRL, git, SHIFT, sleep, until, type VSCode } from '../vscode-driver/vscode';
 
 export interface Scene {
   files: Record<string, string>;
@@ -83,6 +84,36 @@ const CHANGED = `# 予定
 
 昼は川沿いで食べる。
 `;
+
+const BRING = `# 持ち物
+
+> [!WARNING]
+> 雨の予報。傘を忘れない。
+
+宿のWi-Fiにつなぐ:
+
+\`\`\`sh
+nmcli dev wifi connect kyoto-inn
+\`\`\`
+`;
+
+const PRINTED = `# 旅のしおり
+
+> [!TIP]
+> 集合は京都駅の中央口。
+
+| 日 | 行き先 |
+| --- | --- |
+| 1日目 | 清水寺 |
+| 2日目 | 嵐山 |
+
+\`\`\`mermaid
+flowchart LR
+  A[京都駅] --> B[清水寺] --> C[宿]
+\`\`\`
+`;
+
+const SAVE_PDF = `(() => { const q = document.querySelector(".quick-input-widget"); return !!q && q.style.display !== "none" && q.querySelector("input:not([type=checkbox])").value.endsWith(".pdf"); })()`;
 
 const PHOTO = `const c = d.createElement("canvas"); c.width = 420; c.height = 170; const g = c.getContext("2d"); const sky = g.createLinearGradient(0, 0, 0, 170); sky.addColorStop(0, "#f6a55f"); sky.addColorStop(1, "#fde3b5"); g.fillStyle = sky; g.fillRect(0, 0, 420, 170); g.fillStyle = "#fff4dc"; g.beginPath(); g.arc(310, 62, 26, 0, 7); g.fill(); for (const [color, points] of [["#7d8fb3", [0, 120, 110, 50, 230, 130, 330, 80, 420, 125]], ["#3f5878", [0, 150, 90, 105, 200, 150, 300, 110, 420, 155]]]) { g.fillStyle = color; g.beginPath(); g.moveTo(0, 170); for (let i = 0; i < points.length; i += 2) g.lineTo(points[i], points[i + 1]); g.lineTo(420, 170); g.fill(); } t.items.add(new w.File([await new Promise((r) => c.toBlob(r))], "image.png", { type: "image/png" }))`;
 
@@ -287,6 +318,20 @@ export const scenes: Record<string, Scene> = {
       await sleep(1100);
     },
   },
+  注意書きとコード: {
+    files: { '持ち物.md': BRING },
+    open: ['持ち物.md', '持ち物'],
+    async play(code, recorder) {
+      const e = await code.editor('持ち物');
+      await e.until('箱になる', `!!d.querySelector(".alert-title")`);
+      await recorder.say('GitHubの注意書きは、色の付いた箱で見せます');
+      await sleep(900);
+      await recorder.say('コードは、右上のボタンでコピーします');
+      await e.click(`d.querySelector(".copy")`);
+      await e.until('済みの印になる', `!!d.querySelector(".copy.done")`);
+      await sleep(900);
+    },
+  },
   見出しと検索: {
     files: { '五日間.md': LONG },
     open: ['五日間.md', '五日間の旅'],
@@ -316,6 +361,37 @@ export const scenes: Record<string, Scene> = {
       );
     },
   },
+  '畳む・並べ替える': {
+    files: { '五日間.md': LONG },
+    open: ['五日間.md', '五日間の旅'],
+    async play(code, recorder) {
+      const e = await code.editor('五日間の旅');
+      await recorder.say('見出しの横の印で、その節を畳みます');
+      for (const day of ['一日目', '二日目', '三日目']) {
+        const at = await e.locate(`line("${day}")`);
+        await code.mouse('mouseMoved', at.x, at.y);
+        await e.click(`line("${day}").querySelector(".fold")`);
+        await sleep(300);
+      }
+      await e.until('畳まれる', `!line("三日目は")`);
+      await sleep(900);
+      await recorder.say('見出し一覧をドラッグして、節ごと並べ替えます');
+      const from = await e.locate(`heading("五日目")`);
+      const to = await e.locate(`heading("一日目")`);
+      await code.mouse('mousePressed', from.x, from.y, 1);
+      for (let i = 1; i <= 4; i++) {
+        await code.mouse('mouseMoved', from.x, from.y + ((to.y - 8 - from.y) * i) / 4, 1);
+      }
+      await sleep(500);
+      await code.mouse('mouseReleased', to.x, to.y - 8);
+      await sleep(1200);
+      await code.saved(
+        '並べ替わる',
+        '五日間.md',
+        (s) => s.indexOf('## 五日目') < s.indexOf('## 一日目'),
+      );
+    },
+  },
   外からの変更とソース: {
     files: { '予定.md': CHANGED },
     open: ['予定.md', '予定'],
@@ -339,6 +415,52 @@ export const scenes: Record<string, Scene> = {
       await sleep(700);
     },
   },
+  AIのチャットに渡す: {
+    files: {
+      '予定.md': CHANGED,
+      '.vscode/settings.json': '{"window.menuStyle":"custom","chat.disableAIFeatures":false}',
+    },
+    args(dir) {
+      const at = `${dir}/../ext/anthropic.claude-code-1.0.0`;
+      mkdirSync(at, { recursive: true });
+      const contributes = {
+        commands: [{ command: 'claude-vscode.insertAtMention', title: 'stub' }],
+      };
+      const manifest = {
+        name: 'claude-code',
+        publisher: 'anthropic',
+        version: '1.0.0',
+        engines: { vscode: '^1.100.0' },
+        main: './main.js',
+        contributes,
+      };
+      writeFileSync(`${at}/package.json`, JSON.stringify(manifest));
+      writeFileSync(`${at}/main.js`, 'exports.activate = () => {};');
+      return [];
+    },
+    open: ['予定.md', '予定'],
+    async play(code, recorder) {
+      const e = await code.editor('予定');
+      await recorder.say('選んだ範囲は、右クリックからAIのチャットに渡せます');
+      await e.click(`line("朝は9時")`);
+      await e.eval(pick('朝は9時に集まる。', '朝は9時に集まる。'));
+      await sleep(500);
+      const picked = await e.locate(
+        `(() => { const r = w.getSelection().getRangeAt(0); return { scrollIntoView() {}, getBoundingClientRect: () => r.getBoundingClientRect() } })()`,
+      );
+      await code.showPointer(picked, true);
+      await code.rightClick(picked.x, picked.y);
+      const item = await until('メニューが出る', () =>
+        code.eval<{ x: number; y: number } | null>(
+          `(() => { const all = (r) => [...r.querySelectorAll("*")].flatMap((e) => [e, ...(e.shadowRoot ? all(e.shadowRoot) : [])]); const b = all(document).find((e) => e.matches(".monaco-menu .action-label") && e.textContent.trim() === "Claude Codeに追加")?.getBoundingClientRect(); return b?.width ? { x: b.x + 40, y: b.y + b.height / 2 } : null })()`,
+        ),
+      );
+      await code.mouse('mouseMoved', item.x, item.y);
+      await sleep(1500);
+      await code.key('Escape');
+      await sleep(500);
+    },
+  },
   差分を見る: {
     files: { '前.md': CHANGED, '後.md': CHANGED.replace('9時', '8時').replace('鈴木', '佐藤') },
     args: (dir) => ['--diff', `${dir}/前.md`, `${dir}/後.md`],
@@ -354,6 +476,58 @@ export const scenes: Record<string, Scene> = {
         code.eval(
           `!document.querySelector(".monaco-diff-editor") && !!document.querySelector("iframe")`,
         ),
+      );
+      await sleep(2000);
+    },
+  },
+  変更を出し入れする: {
+    files: { '予定.md': CHANGED },
+    args(dir) {
+      git(dir, 'init');
+      git(dir, 'add', '.');
+      git(dir, 'commit', '-m', 'first');
+      writeFileSync(`${dir}/予定.md`, CHANGED.replace('9時', '8時').replace('鈴木', '佐藤'));
+      return [];
+    },
+    async play(code, recorder) {
+      await code.openChange('予定.md');
+      const now = await code.editor('', '.modified .cm-content');
+      const hunk = (name: string, find: string) =>
+        `(() => { const y = ${find}?.getBoundingClientRect().top; return has("#hunks button").find((b) => b.getAttribute("aria-label") === "${name}" && !b.disabled && Math.abs(b.closest("#hunks > div").getBoundingClientRect().top - y) < 24) })()`;
+      await now.until('ボタンができる', `has("#hunks button").length > 0`);
+      await recorder.say('変更にマウスを近づけると、ボタンが出ます');
+      const near = await now.locate(`line("朝は8時")`);
+      await code.mouse('mouseMoved', near.x, near.y);
+      await sleep(900);
+      await recorder.say('＋でステージに入れます');
+      await now.click(hunk('この変更をステージする', 'line("朝は8時")'));
+      await now.until('ステージに入る', `!line("朝は8時").matches(".differs")`);
+      await sleep(900);
+      await recorder.say('Alt+F5 で、次の変更へ移ります');
+      await code.key('F5', ALT);
+      await sleep(900);
+      await recorder.say('→で、その変更を取り消します');
+      await now.click(hunk('この変更を取り消す', 'cell("佐藤")'));
+      await now.until('元に戻る', `!!cell("鈴木")`);
+      await sleep(1200);
+    },
+  },
+  PDFに出力: {
+    files: { 'しおり.md': PRINTED },
+    open: ['しおり.md', '旅のしおり'],
+    async play(code, recorder) {
+      await recorder.say('右上のボタンで、PDFに出力します');
+      await code.action('PDFに出力');
+      await until('保存先を聞く', () => code.eval(SAVE_PDF));
+      await sleep(900);
+      await code.key('Enter');
+      await until(
+        'できたと知らせる',
+        () =>
+          code.eval(
+            `[...document.querySelectorAll(".notification-list-item")].some((n) => n.textContent.includes("を保存しました"))`,
+          ),
+        60_000,
       );
       await sleep(2000);
     },
