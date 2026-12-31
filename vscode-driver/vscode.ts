@@ -22,6 +22,15 @@ const KEYS: Record<string, number> = {
   F5: 116,
 };
 
+export function git(dir: string, ...args: string[]): string {
+  const { success, stdout, stderr } = Bun.spawnSync(
+    ['git', '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args],
+    { cwd: dir },
+  );
+  if (!success) throw new Error(stderr.toString());
+  return stdout.toString();
+}
+
 export const sleep = (ms: number): Promise<unknown> => new Promise((r) => setTimeout(r, ms));
 
 export async function until<T>(
@@ -400,6 +409,22 @@ export class VSCode {
       throw new Error(`${what}\n--- ${name} ---\n${last.slice(-1500)}`);
     });
   }
+  async openChange(name: string, nth = 0): Promise<void> {
+    await this.extensionsReady();
+    await this.key('g', CTRL | SHIFT);
+    await this.key('g');
+    const file = `[...document.querySelectorAll(".scm-view .monaco-list-row")].filter((e) => e.textContent.includes(${JSON.stringify(name)}))[${nth}]`;
+    const at = await until(
+      '変更の一覧に出る',
+      () =>
+        this.eval<Point | null>(
+          `(() => { const b = ${file}?.getBoundingClientRect(); return b ? { x: b.x + 60, y: b.y + b.height / 2 } : null })()`,
+        ),
+      30_000,
+    );
+    await this.click(at.x, at.y);
+  }
+
   async action(label: string): Promise<void> {
     let last = '';
     const box = await until(`右上に「${label}」がある`, async () => {

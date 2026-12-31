@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { ALT, CTRL, type Editor, SHIFT, sleep, until, VSCode } from '../vscode-driver/vscode';
+import { ALT, CTRL, type Editor, git, SHIFT, sleep, until, VSCode } from '../vscode-driver/vscode';
 
 const SAMPLE = `# サンプル
 
@@ -177,14 +177,6 @@ const MINAMO_DIFF = JSON.stringify({
   'workbench.diffEditorAssociations': { '*.md': 'minamo.editor' },
 });
 
-const git = (dir: string, ...args: string[]) => {
-  const { success, stdout, stderr } = Bun.spawnSync(
-    ['git', '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args],
-    { cwd: dir },
-  );
-  if (!success) throw new Error(stderr.toString());
-  return stdout.toString();
-};
 const changedInGit = (dir: string) => {
   git(dir, 'init');
   git(dir, 'add', '.');
@@ -192,21 +184,6 @@ const changedInGit = (dir: string) => {
   writeFileSync(`${dir}/doc.md`, COMPARED.now);
   return [];
 };
-async function openChange(code: VSCode, nth: number) {
-  await code.extensionsReady();
-  await code.key('g', CTRL | SHIFT);
-  await code.key('g');
-  const file = `[...document.querySelectorAll(".scm-view .monaco-list-row")].filter((e) => e.textContent.includes("doc.md"))[${nth}]`;
-  const at = await until(
-    '変更の一覧に出る',
-    () =>
-      code.eval<{ x: number; y: number } | null>(
-        `(() => { const b = ${file}?.getBoundingClientRect(); return b ? { x: b.x + 60, y: b.y + b.height / 2 } : null })()`,
-      ),
-    30_000,
-  );
-  await code.click(at.x, at.y);
-}
 
 const changed = (before: string, after: string) => {
   const old = new Set(before.split('\n'));
@@ -1278,7 +1255,7 @@ export const scenarios: Record<string, Scenario> = {
     args: changedInGit,
     async run(code, step) {
       step('変更の一覧から開くとMinamoの差分になり、左が前の版、右が今の版になる');
-      await openChange(code, 0);
+      await code.openChange('doc.md');
       const old = await code.editor('', '.original .cm-content');
       const now = await code.editor('', '.modified .cm-content');
       await old.until(
@@ -1402,7 +1379,7 @@ export const scenarios: Record<string, Scenario> = {
         'この変更を取り消す',
       ];
       step('ボタンは、マウスを近づけた変更にだけ出る');
-      await openChange(code, 0);
+      await code.openChange('doc.md');
       const now = await code.editor('', '.modified .cm-content');
       await now.until(
         '→が上、＋が下に並ぶ',
@@ -1435,7 +1412,7 @@ export const scenarios: Record<string, Scenario> = {
       await now.until('行が戻る', `!!cell("追加した行")`);
       if (staged() !== one) throw new Error('取り消しでステージが変わった');
       step('ステージ済みの差分では、−で外せる');
-      await openChange(code, 0);
+      await code.openChange('doc.md');
       const index = await code.editor(
         '',
         `.modified:has(#hunks [aria-label="${unstage}"]) .cm-content`,
