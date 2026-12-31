@@ -33,7 +33,7 @@ const BROWSERS: Partial<Record<NodeJS.Platform, string[]>> = {
   ],
 };
 
-const browser = () => BROWSERS[process.platform]?.find((path) => existsSync(path));
+const browsers = () => (BROWSERS[process.platform] ?? []).filter((path) => existsSync(path));
 
 function activeMarkdown(): vscode.Uri | undefined {
   const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
@@ -82,27 +82,32 @@ function run(command: string, args: string[]): Promise<string> {
 }
 
 async function print(doc: vscode.TextDocument, out: vscode.Uri, extension: vscode.Uri) {
-  const command = browser();
-  if (!command) throw new Error('Microsoft EdgeかGoogle Chromeが要ります。');
+  const found = browsers();
+  if (!found.length) throw new Error('Microsoft EdgeかGoogle Chromeが要ります。');
   const body = await vscode.commands.executeCommand<string>('markdown.api.render', doc);
   const work = await mkdtemp(join(tmpdir(), 'minamo-pdf-'));
   try {
     const html = join(work, 'page.html');
     await writeFile(html, page(doc, body, extension));
-    await rm(out.fsPath, { force: true });
-    const said = await run(command, [
-      '--headless',
-      '--disable-gpu',
-      '--no-first-run',
-      '--no-default-browser-check',
-      `--user-data-dir=${join(work, 'profile')}`,
-      '--no-pdf-header-footer',
-      `--virtual-time-budget=${RENDER_BUDGET_MS}`,
-      `--print-to-pdf=${out.fsPath}`,
-      pathToFileURL(html).href,
-    ]);
-    const made = await stat(out.fsPath).catch(() => undefined);
-    if (!made?.size) throw new Error(`${basename(command)}: ${said}`);
+    const reasons: string[] = [];
+    for (const [i, command] of found.entries()) {
+      await rm(out.fsPath, { force: true });
+      const said = await run(command, [
+        '--headless',
+        '--disable-gpu',
+        '--no-first-run',
+        '--no-default-browser-check',
+        `--user-data-dir=${join(work, `profile-${i}`)}`,
+        '--no-pdf-header-footer',
+        `--virtual-time-budget=${RENDER_BUDGET_MS}`,
+        `--print-to-pdf=${out.fsPath}`,
+        pathToFileURL(html).href,
+      ]);
+      const made = await stat(out.fsPath).catch(() => undefined);
+      if (made?.size) return;
+      reasons.push(`${basename(command)}: ${said}`);
+    }
+    throw new Error(reasons.join('\n'));
   } finally {
     await rm(work, { recursive: true, force: true, maxRetries: 5 });
   }
