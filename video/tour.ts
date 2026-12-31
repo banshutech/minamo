@@ -392,6 +392,32 @@ export const scenes: Record<string, Scene> = {
       );
     },
   },
+  見出しの名前を変える: {
+    files: {
+      '案内.md': '# 旅の案内\n\n先に [持ち物](#持ち物) を見る。\n\n## 持ち物\n\nカメラと傘。\n',
+      '予定.md': '# 予定\n\n前の日に [持ち物](案内.md#持ち物) を確かめる。\n',
+    },
+    open: ['案内.md', '旅の案内'],
+    async play(code, recorder) {
+      const e = await code.editor('旅の案内');
+      await recorder.say('見出しの名前を変えると、リンクも直すか聞きます');
+      await e.click(`has(".cm-line").findLast((l) => l.textContent.includes("持ち物"))`);
+      await code.key('End');
+      await recorder.write('リスト');
+      await sleep(500);
+      await e.click(`line("カメラと傘")`);
+      await code.answer('すべて直す', 1500);
+      await until('ほかのファイルも直る', async () =>
+        (await code.read('予定.md')).includes('(案内.md#持ち物リスト)'),
+      );
+      await sleep(500);
+      await recorder.say('ほかのファイルからのリンクも、新しい名前になります');
+      const other = await code.open('予定.md', '予定');
+      await other.click(`has("[data-href]")[0]`);
+      await other.until('新しい名前が見える', `!!line("案内.md#持ち物リスト")`);
+      await sleep(1800);
+    },
+  },
   外からの変更とソース: {
     files: { '予定.md': CHANGED },
     open: ['予定.md', '予定'],

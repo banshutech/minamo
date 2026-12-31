@@ -18,6 +18,9 @@ const OVERLAY = `(() => {
   };
   add("demo-cursor", ${JSON.stringify(`left:560px;top:350px;width:26px;height:30px;background:url('data:image/svg+xml,${encodeURIComponent(CURSOR)}');transition:left .4s ease,top .4s ease;`)});
   add("demo-caption", "left:50%;bottom:44px;transform:translateX(-50%);max-width:1000px;background:rgba(0,0,0,.86);color:#fff;font:600 22px 'Yu Gothic UI','Noto Sans CJK JP',sans-serif;padding:10px 24px;border-radius:8px;white-space:nowrap;visibility:hidden;");
+  const aboveToasts = document.createElement("style");
+  aboveToasts.textContent = "body:has(.notifications-toasts .notification-list-item) #demo-caption { bottom: 150px !important; }";
+  document.head.append(aboveToasts);
 })()`;
 
 export async function ffmpeg(dir: string, ...args: string[]): Promise<void> {
